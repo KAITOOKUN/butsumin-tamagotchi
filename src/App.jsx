@@ -1,8 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { initializeApp } from 'firebase/app';
 import { getAuth, signInAnonymously, onAuthStateChanged } from 'firebase/auth';
-import {
-  getFirestore,
+import { getFirestore,
   doc,
   setDoc,
   deleteDoc,
@@ -10,8 +9,7 @@ import {
   collection,
   query,
   where,
-  getDocs
-} from 'firebase/firestore';
+  getDocs, initializeFirestore } from 'firebase/firestore';
 import {
   Play,
   Pause,
@@ -96,7 +94,7 @@ let firebaseDb = null;
 try {
   firebaseApp = initializeApp(firebaseConfig);
   firebaseAuth = getAuth(firebaseApp);
-  firebaseDb = getFirestore(firebaseApp);
+  firebaseDb = initializeFirestore(firebaseApp, { experimentalForceLongPolling: true });
 } catch (err) {
   console.warn('Firebase initialization fallback to local mode:', err);
 }
