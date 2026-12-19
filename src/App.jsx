@@ -620,10 +620,10 @@ const resizeImageFileToDataUrl = (file, maxDimension = 320, quality = 0.88) =>
         ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(img, 0, 0, w, h);
         try {
-          const webpUrl = canvas.toDataURL('image/webp', quality);
-          resolve(webpUrl && webpUrl.startsWith('data:image/webp') ? webpUrl : canvas.toDataURL('image/jpeg', quality));
+          const pngUrl = canvas.toDataURL('image/png');
+          resolve(pngUrl && pngUrl.startsWith('data:image/png') ? pngUrl : canvas.toDataURL('image/webp', quality));
         } catch {
-          resolve(canvas.toDataURL('image/jpeg', quality));
+          resolve(canvas.toDataURL('image/png'));
         }
       };
       img.onerror = () => reject(new Error('画像の読み込みに失敗しました'));
