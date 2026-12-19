@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { initializeApp } from 'firebase/app';
 import { getAuth, signInAnonymously, onAuthStateChanged } from 'firebase/auth';
-import { getFirestore,
+import {
+  getFirestore,
   doc,
   setDoc,
   deleteDoc,
@@ -9,7 +10,8 @@ import { getFirestore,
   collection,
   query,
   where,
-  getDocs, initializeFirestore } from 'firebase/firestore';
+  getDocs
+} from 'firebase/firestore';
 import {
   Play,
   Pause,
@@ -78,13 +80,12 @@ const readViteEnv = (key) => {
 };
 
 const firebaseConfig = {
-  apiKey: "AIzaSyChplNns0BiKpZKisAKOAqaE2bUKFM1ilM",
-  authDomain: "butsumin-tamagotchi.firebaseapp.com",
-  projectId: "butsumin-tamagotchi",
-  storageBucket: "butsumin-tamagotchi.firebasestorage.app",
-  messagingSenderId: "425161550522",
-  appId: "1:425161550522:web:9c754acbf8dbfe32e3f083",
-  measurementId: "G-RKKJ8SBJDP"
+  apiKey: readViteEnv('VITE_FIREBASE_API_KEY') || 'AIzaSyABDATlSqKGo9PVhtUCQOWoa8VabMreA2c',
+  authDomain: readViteEnv('VITE_FIREBASE_AUTH_DOMAIN') || 'butsuminnstudy.firebaseapp.com',
+  projectId: readViteEnv('VITE_FIREBASE_PROJECT_ID') || 'butsuminnstudy',
+  storageBucket: readViteEnv('VITE_FIREBASE_STORAGE_BUCKET') || 'butsuminnstudy.firebasestorage.app',
+  messagingSenderId: readViteEnv('VITE_FIREBASE_MESSAGING_SENDER_ID') || '700764846814',
+  appId: readViteEnv('VITE_FIREBASE_APP_ID') || '1:700764846814:web:b454e6b7199c3ab03ea04f'
 };
 
 let firebaseApp = null;
@@ -94,7 +95,7 @@ let firebaseDb = null;
 try {
   firebaseApp = initializeApp(firebaseConfig);
   firebaseAuth = getAuth(firebaseApp);
-  firebaseDb = initializeFirestore(firebaseApp, { experimentalForceLongPolling: true });
+  firebaseDb = getFirestore(firebaseApp);
 } catch (err) {
   console.warn('Firebase initialization fallback to local mode:', err);
 }
@@ -313,95 +314,6 @@ const getDateKey = (offsetDays = 0) => {
   return `${y}-${m}-${day}`;
 };
 
-const timestampToDateKey = (ts) => {
-  const d = new Date(Number(ts) || Date.now());
-  if (Number.isNaN(d.getTime())) return getDateKey(0);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-};
-
-const parseDateKeyToLocalMiddayMs = (dateKey) => {
-  const parts = String(dateKey || '').split('-');
-  if (parts.length !== 3) return null;
-  const y = parseInt(parts[0], 10);
-  const m = parseInt(parts[1], 10);
-  const d = parseInt(parts[2], 10);
-  if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) return null;
-  return new Date(y, m - 1, d, 12, 0, 0).getTime();
-};
-
-const diffDateKeysInDays = (fromKey, toKey) => {
-  const fromMs = parseDateKeyToLocalMiddayMs(fromKey);
-  const toMs = parseDateKeyToLocalMiddayMs(toKey);
-  if (fromMs === null || toMs === null) return 0;
-  return Math.max(0, Math.round((toMs - fromMs) / 86400000));
-};
-
-const addDaysToDateKey = (dateKey, daysToAdd) => {
-  const baseMs = parseDateKeyToLocalMiddayMs(dateKey);
-  if (baseMs === null) return getDateKey(daysToAdd);
-  const d = new Date(baseMs + (Number(daysToAdd) || 0) * 86400000);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-};
-
-const evaluateCareCondition = (student, todayKey = getDateKey(0)) => {
-  if (!student || typeof student !== 'object') {
-    return {
-      condition: 'normal',
-      hasPoop: false,
-      daysSinceStudy: 0,
-      daysSinceReviveOrStudy: 0,
-      isPoopCleaned: false
-    };
-  }
-
-  const registeredKey = timestampToDateKey(student.registeredAt || Date.now());
-  const studyAnchorKey = student.lastStudyDate ? String(student.lastStudyDate) : registeredKey;
-  const daysSinceStudy = diffDateKeysInDays(studyAnchorKey, todayKey);
-
-  const poopOccurDate = addDaysToDateKey(studyAnchorKey, 2);
-  const cleanedKey = student.poopCleanedDate ? String(student.poopCleanedDate) : '';
-  const isPoopCleaned = Boolean(cleanedKey && cleanedKey >= poopOccurDate);
-
-  let hasPoop = false;
-  if (daysSinceStudy >= 2) {
-    if (!isPoopCleaned) {
-      hasPoop = true;
-    } else {
-      const daysSinceClean = diffDateKeysInDays(cleanedKey, todayKey);
-      if (daysSinceClean >= 2) {
-        hasPoop = true;
-      }
-    }
-  }
-
-  const reviveCandidates = [studyAnchorKey];
-  if (student.revivedDate) reviveCandidates.push(String(student.revivedDate));
-  reviveCandidates.sort();
-  const reviveAnchorKey = reviveCandidates[reviveCandidates.length - 1] || studyAnchorKey;
-  const daysSinceReviveOrStudy = diffDateKeysInDays(reviveAnchorKey, todayKey);
-
-  let condition = 'normal';
-  if (daysSinceReviveOrStudy >= 6) {
-    condition = 'ghost';
-  } else if (daysSinceReviveOrStudy >= 4) {
-    condition = 'sick';
-  }
-
-  return {
-    condition,
-    hasPoop,
-    daysSinceStudy,
-    daysSinceReviveOrStudy,
-    isPoopCleaned: !hasPoop
-  };
-};
-
 const getMonthKey = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
@@ -409,630 +321,542 @@ const getMonthKey = () => {
 
 const getSchoolFiscalYear = () => {
   const d = new Date();
-  const month = d.getMonth() + 1;
-  return month >= 4 ? d.getFullYear() : d.getFullYear() - 1;
+  return d.getMonth() + 1 >= 4 ? d.getFullYear() : d.getFullYear() - 1;
 };
 
-const getFiscalYearKey = () => `FY-${getSchoolFiscalYear()}`;
+const getFiscalYearKey = () => `FY${getSchoolFiscalYear()}`;
 
-const formatPoints = (num) => {
-  const val = Number(num);
-  return (Number.isFinite(val) ? Math.floor(val) : 0).toLocaleString('ja-JP');
+const formatClock = (totalSeconds) => {
+  const s = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+  return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
 };
 
 const formatMinutes = (mins) => {
-  const num = Number(mins);
-  const total = Math.max(0, Number.isFinite(num) ? Math.floor(num) : 0);
-  const h = Math.floor(total / 60);
-  const m = total % 60;
-  if (h > 0 && m > 0) return `${h}時間${m}分`;
-  if (h > 0) return `${h}時間`;
-  return `${m}分`;
+  const m = Math.max(0, Math.round(Number(mins) || 0));
+  const h = Math.floor(m / 60);
+  const rem = m % 60;
+  if (h === 0) return `${rem}分`;
+  if (rem === 0) return `${h}時間`;
+  return `${h}時間${rem}分`;
 };
 
-const formatClock = (totalSeconds) => {
-  const num = Number(totalSeconds);
-  const secs = Math.max(0, Number.isFinite(num) ? Math.floor(num) : 0);
-  const h = Math.floor(secs / 3600);
-  const m = Math.floor((secs % 3600) / 60);
-  const s = secs % 60;
-  if (h > 0) {
-    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-  }
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-};
+const formatPoints = (pts) => (Math.round(Number(pts) || 0)).toLocaleString('ja-JP');
 
 const formatDateTimeJp = (ts) => {
   if (!ts) return '';
   const d = new Date(ts);
   if (Number.isNaN(d.getTime())) return '';
-  const m = d.getMonth() + 1;
-  const day = d.getDate();
-  const hh = String(d.getHours()).padStart(2, '0');
-  const mm = String(d.getMinutes()).padStart(2, '0');
-  return `${m}/${day} ${hh}:${mm}`;
+  return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 };
 
-const normalizeGrade = (gradeStr) => {
-  const g = String(gradeStr || '').trim();
-  return GRADE_OPTIONS.includes(g) ? g : '高1';
-};
+const normalizeGrade = (g) => (GRADE_OPTIONS.includes(g) ? g : '高1');
 
 const normalizeTransferCode = (code) =>
-  String(code || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
+  String(code || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9-]/g, '');
 
 const normalizeSecretPasscode = (code) =>
-  String(code || '').trim().toUpperCase().replace(/\s+/g, '');
+  String(code || '')
+    .trim()
+    .toUpperCase();
 
-const generateUniqueTransferCode = (existingStudents = []) => {
+const generateUniqueTransferCode = (existingList = []) => {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const existingSet = new Set(
-    (Array.isArray(existingStudents) ? existingStudents : []).map((s) => normalizeTransferCode(s?.transferCode))
-  );
-  for (let attempt = 0; attempt < 40; attempt++) {
-    const p1 = String(Math.floor(1000 + Math.random() * 9000));
-    const p2 = chars[Math.floor(Math.random() * chars.length)] + chars[Math.floor(Math.random() * chars.length)];
-    const candidate = `BTM-${p1}-${p2}`;
-    if (!existingSet.has(candidate)) return candidate;
+  const existing = new Set((existingList || []).map((s) => normalizeTransferCode(s?.transferCode)));
+  for (let attempt = 0; attempt < 50; attempt++) {
+    let part1 = '';
+    let part2 = '';
+    for (let i = 0; i < 4; i++) part1 += chars[Math.floor(Math.random() * chars.length)];
+    for (let i = 0; i < 2; i++) part2 += chars[Math.floor(Math.random() * chars.length)];
+    const candidate = `BTM-${part1}-${part2}`;
+    if (!existing.has(candidate)) return candidate;
   }
-  return `BTM-${Date.now().toString().slice(-4)}-OK`;
+  return `BTM-${Date.now().toString(36).toUpperCase().slice(-6)}`;
 };
 
-const buildResolvedStages = (stageOverrides = {}) => {
-  const ovMap = stageOverrides && typeof stageOverrides === 'object' ? stageOverrides : {};
-  let prevUnlockLv = 1;
-  return DEFAULT_EVOLUTION_STAGES.map((base, idx) => {
-    const ov = ovMap[base.stageNumber] || ovMap[String(base.stageNumber)] || {};
-    let unlockLv =
-      typeof ov.unlockLevel === 'number' && Number.isFinite(ov.unlockLevel)
-        ? Math.max(1, Math.min(MAX_LEVEL, Math.floor(ov.unlockLevel)))
-        : base.unlockLevel;
-    if (idx === 0) unlockLv = 1;
-    else if (unlockLv < prevUnlockLv) unlockLv = prevUnlockLv;
-    prevUnlockLv = unlockLv;
+const parseDateKeyToLocalMiddayMs = (key) => {
+  if (!key || typeof key !== 'string') return null;
+  const parts = key.split('-').map(Number);
+  if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) return null;
+  return new Date(parts[0], parts[1] - 1, parts[2], 12, 0, 0).getTime();
+};
 
+const timestampToDateKey = (ts) => {
+  const d = new Date(ts || Date.now());
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+const diffDateKeysInDays = (fromKey, toKey) => {
+  const a = parseDateKeyToLocalMiddayMs(fromKey);
+  const b = parseDateKeyToLocalMiddayMs(toKey);
+  if (a === null || b === null) return 0;
+  return Math.round((b - a) / 86400000);
+};
+
+const evaluateCareCondition = (student, todayKey = getDateKey(0)) => {
+  if (!student) return { condition: 'normal', hasPoop: false, daysSinceStudy: 0 };
+  const anchorStudy = student.lastStudyDate || timestampToDateKey(student.registeredAt);
+  const daysSinceStudy = Math.max(0, diffDateKeysInDays(anchorStudy, todayKey));
+  const cleanedToday = student.poopCleanedDate && diffDateKeysInDays(student.poopCleanedDate, todayKey) <= 1;
+  const revivedToday = student.revivedDate && diffDateKeysInDays(student.revivedDate, todayKey) <= 1;
+
+  if (daysSinceStudy < 2) {
+    return { condition: 'normal', hasPoop: false, daysSinceStudy };
+  }
+  if (daysSinceStudy < 4) {
+    return { condition: 'normal', hasPoop: !cleanedToday, daysSinceStudy };
+  }
+  if (daysSinceStudy < 6) {
+    return { condition: revivedToday ? 'normal' : 'sick', hasPoop: !cleanedToday, daysSinceStudy };
+  }
+  return { condition: revivedToday ? 'normal' : 'ghost', hasPoop: !cleanedToday, daysSinceStudy };
+};
+
+const buildResolvedStages = (overrides = {}) =>
+  DEFAULT_EVOLUTION_STAGES.map((st) => {
+    const ov = overrides && overrides[st.stageNumber] ? overrides[st.stageNumber] : {};
+    const unlockLevel = Math.max(1, Math.min(MAX_LEVEL, Number(ov.unlockLevel) || st.unlockLevel));
     return {
-      ...base,
-      unlockLevel: unlockLv,
-      reqPts: getRequiredPointsForLevel(unlockLv),
-      name: typeof ov.name === 'string' && ov.name.trim() ? ov.name.trim() : base.name,
-      evoMsg: typeof ov.evoMsg === 'string' && ov.evoMsg.trim() ? ov.evoMsg.trim() : base.evoMsg,
-      customImageUrl: typeof ov.imageUrl === 'string' ? ov.imageUrl.trim() : ''
+      ...st,
+      ...ov,
+      unlockLevel,
+      reqPts: getRequiredPointsForLevel(unlockLevel),
+      customImageUrl: ov.imageUrl || ov.customImageUrl || st.customImageUrl || ''
     };
   });
-};
 
-const getProgressionByPoints = (points, resolvedStages = DEFAULT_EVOLUTION_STAGES) => {
-  const num = Number(points);
-  const safePts = Math.max(0, Number.isFinite(num) ? Math.floor(num) : 0);
+const getProgressionByPoints = (totalPoints, resolvedStages = DEFAULT_EVOLUTION_STAGES) => {
+  const pts = Math.max(0, Math.floor(Number(totalPoints) || 0));
   let level = 1;
-  for (let lv = 2; lv <= MAX_LEVEL; lv++) {
-    if (safePts >= getRequiredPointsForLevel(lv)) level = lv;
+  for (let lv = 1; lv <= MAX_LEVEL; lv++) {
+    if (pts >= getRequiredPointsForLevel(lv)) level = lv;
     else break;
   }
-  const currentLevelReqPts = getRequiredPointsForLevel(level);
+  const sorted = [...resolvedStages].sort((a, b) => a.stageNumber - b.stageNumber);
+  let currentStage = sorted[0];
+  for (const st of sorted) {
+    if (level >= st.unlockLevel) currentStage = st;
+    else break;
+  }
   const nextLevel = level < MAX_LEVEL ? level + 1 : null;
-  const nextLevelReqPts = nextLevel ? getRequiredPointsForLevel(nextLevel) : null;
-
-  const stagesList = Array.isArray(resolvedStages) && resolvedStages.length > 0 ? resolvedStages : DEFAULT_EVOLUTION_STAGES;
-  let currentStage = stagesList[0];
-  for (let i = 0; i < stagesList.length; i++) {
-    if (level >= stagesList[i].unlockLevel) currentStage = stagesList[i];
-    else break;
-  }
-
-  return { level, currentLevelReqPts, nextLevel, nextLevelReqPts, currentStage };
-};
-
-const calcDailyMilestoneCoinsWithConfig = (minutes, ecoConfig) => {
-  const eco = ecoConfig || DEFAULT_ECONOMY_CONFIG;
-  const num = Number(minutes);
-  const mins = Math.max(0, Number.isFinite(num) ? Math.floor(num) : 0);
-  let sum = 0;
-  for (const m of eco.timeMilestones) {
-    if (mins >= m.minutes) sum += Math.max(0, Number(m.coins) || 0);
-  }
-  return sum;
-};
-
-const getStreakTierBonusCoinsWithConfig = (streakDays, ecoConfig) => {
-  const eco = ecoConfig || DEFAULT_ECONOMY_CONFIG;
-  const sb = eco.streakBonuses;
-  const num = Number(streakDays);
-  const days = Math.max(0, Number.isFinite(num) ? Math.floor(num) : 0);
-  if (days < sb.tier1MinDays) return 0;
-  if (days >= sb.tier4MinDays) return sb.tier4Coins;
-  if (days >= sb.tier3MinDays) return sb.tier3Coins;
-  if (days >= sb.tier2MinDays) return sb.tier2Coins;
-  return sb.tier1Coins;
-};
-
-const generateEncouragementMessage = ({
-  earnedMins,
-  streakIncreased,
-  newStreak,
-  isCountdownFinish,
-  earnedCoins,
-  butsuminPartnerName,
-  leveledUp,
-  newLevel,
-  bonusMultiplier,
-  customEncouragements
-}) => {
-  const pool =
-    Array.isArray(customEncouragements) && customEncouragements.length > 0
-      ? customEncouragements
-      : DEFAULT_ENCOURAGEMENT_MESSAGES;
-  const picked = pool[Math.floor(Math.random() * pool.length)];
-
-  let badge = picked.badge;
-  let title = picked.title;
-  if (leveledUp) {
-    badge = `Lv.${newLevel} アップ！`;
-    title = `${butsuminPartnerName} が Lv.${newLevel} に成長したよ！`;
-  } else if (streakIncreased) {
-    badge = `連続達成 ${newStreak}日目！`;
-    title = `今日の目標クリア！連続${newStreak}日達成おめでとう！`;
-  } else if (isCountdownFinish) {
-    badge = 'タイマー完走！';
-    title = `目標の ${earnedMins}分 を最後までやり切ったね！`;
-  } else if (bonusMultiplier > 1) {
-    badge = `ボーナス ${bonusMultiplier}倍！`;
-  }
-
-  let body = picked.body;
-  if (earnedCoins > 0) {
-    body += ` さらにボーナスでぶつみんコインを ${earnedCoins}枚 獲得したよ！`;
-  }
-  return { badge, title, body };
-};
-
-const resizeImageFileToDataUrl = (file, maxDimension = 320, quality = 0.88) =>
-  new Promise((resolve, reject) => {
-    if (!file) {
-      reject(new Error('ファイルが選択されていません'));
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        let w = img.width || maxDimension;
-        let h = img.height || maxDimension;
-        if (w > maxDimension || h > maxDimension) {
-          if (w > h) {
-            h = Math.max(1, Math.round((h * maxDimension) / w));
-            w = maxDimension;
-          } else {
-            w = Math.max(1, Math.round((w * maxDimension) / h));
-            h = maxDimension;
-          }
-        }
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          reject(new Error('画像処理に失敗しました'));
-          return;
-        }
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(img, 0, 0, w, h);
-        try {
-          const pngUrl = canvas.toDataURL('image/png');
-          resolve(pngUrl && pngUrl.startsWith('data:image/png') ? pngUrl : canvas.toDataURL('image/webp', quality));
-        } catch {
-          resolve(canvas.toDataURL('image/png'));
-        }
-      };
-      img.onerror = () => reject(new Error('画像の読み込みに失敗しました'));
-      img.src = ev.target?.result || '';
-    };
-    reader.onerror = () => reject(new Error('ファイルの読み込みに失敗しました'));
-    reader.readAsDataURL(file);
-  });
-
-const sanitizeStudyLog = (raw) => {
-  if (!raw || typeof raw !== 'object') return null;
   return {
-    id: String(raw.id || `log_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`),
-    timestamp: Number.isFinite(Number(raw.timestamp)) ? Number(raw.timestamp) : Date.now(),
-    dateKey: String(raw.dateKey || getDateKey(0)),
-    type: ['study', 'reduce', 'admin', 'feed', 'secret', 'care'].includes(raw.type) ? raw.type : 'study',
-    mode: raw.mode === 'countdown' ? 'countdown' : 'stopwatch',
-    minutes: Number.isFinite(Number(raw.minutes)) ? Number(raw.minutes) : 0,
-    points: Number.isFinite(Number(raw.points)) ? Number(raw.points) : 0,
-    basePoints: Number.isFinite(Number(raw.basePoints)) ? Number(raw.basePoints) : Number(raw.points) || 0,
-    coinsEarned: Number.isFinite(Number(raw.coinsEarned)) ? Number(raw.coinsEarned) : 0,
-    timeMilestoneCoins: Number.isFinite(Number(raw.timeMilestoneCoins)) ? Number(raw.timeMilestoneCoins) : 0,
-    streakCoins: Number.isFinite(Number(raw.streakCoins)) ? Number(raw.streakCoins) : 0,
-    note: String(raw.note || '')
+    level,
+    currentLevelReqPts: getRequiredPointsForLevel(level),
+    nextLevel,
+    nextLevelReqPts: nextLevel ? getRequiredPointsForLevel(nextLevel) : null,
+    currentStage
   };
 };
 
-const sanitizeStudentRecord = (raw) => {
-  if (!raw || typeof raw !== 'object') return null;
-  const studyLogs = Array.isArray(raw.studyLogs) ? raw.studyLogs.map(sanitizeStudyLog).filter(Boolean) : [];
-  const unlockedSecretIds = Array.isArray(raw.unlockedSecretIds)
-    ? [...new Set(raw.unlockedSecretIds.map((id) => String(id || '').trim()).filter(Boolean))]
-    : [];
-  const equippedSecretId = raw.equippedSecretId ? String(raw.equippedSecretId).trim() : '';
-  const validEquippedSecret = unlockedSecretIds.includes(equippedSecretId) ? equippedSecretId : '';
+const calcDailyMilestoneCoinsWithConfig = (minutes, eco = DEFAULT_ECONOMY_CONFIG) => {
+  const list = Array.isArray(eco?.timeMilestones) ? eco.timeMilestones : DEFAULT_ECONOMY_CONFIG.timeMilestones;
+  return list.reduce((sum, m) => (minutes >= m.minutes ? sum + (Number(m.coins) || 0) : sum), 0);
+};
 
-  const highestStage = Math.max(1, Number(raw.highestStage) || 1);
-  const rawEqStage =
-    raw.equippedStageNumber !== null && raw.equippedStageNumber !== undefined && raw.equippedStageNumber !== ''
-      ? Math.floor(Number(raw.equippedStageNumber))
-      : null;
-  const equippedStageNumber =
-    !validEquippedSecret &&
-    rawEqStage !== null &&
-    Number.isFinite(rawEqStage) &&
-    rawEqStage >= 1 &&
-    rawEqStage <= Math.min(MAX_EVOLUTION_STAGES, highestStage)
-      ? rawEqStage
-      : null;
+const getStreakTierBonusCoinsWithConfig = (streakDays, eco = DEFAULT_ECONOMY_CONFIG) => {
+  const sb = eco?.streakBonuses || DEFAULT_ECONOMY_CONFIG.streakBonuses;
+  if (streakDays >= sb.tier4MinDays) return sb.tier4Coins;
+  if (streakDays >= sb.tier3MinDays) return sb.tier3Coins;
+  if (streakDays >= sb.tier2MinDays) return sb.tier2Coins;
+  if (streakDays >= sb.tier1MinDays) return sb.tier1Coins;
+  return 0;
+};
 
+const generateEncouragementMessage = ({ customEncouragements = DEFAULT_ENCOURAGEMENT_MESSAGES }) => {
+  const list = Array.isArray(customEncouragements) && customEncouragements.length > 0
+    ? customEncouragements
+    : DEFAULT_ENCOURAGEMENT_MESSAGES;
+  return list[Math.floor(Math.random() * list.length)];
+};
+
+const sanitizeStudyLog = (log) => {
+  if (!log || typeof log !== 'object') return null;
   return {
-    id: String(raw.id || `st_${Date.now()}`),
-    transferCode: normalizeTransferCode(raw.transferCode) || generateUniqueTransferCode([]),
+    id: String(log.id || `log_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`),
+    timestamp: Number(log.timestamp) || Date.now(),
+    dateKey: String(log.dateKey || getDateKey(0)),
+    type: String(log.type || 'study'),
+    mode: String(log.mode || 'stopwatch'),
+    minutes: Number(log.minutes) || 0,
+    points: Number(log.points) || 0,
+    basePoints: Number(log.basePoints) || Number(log.points) || 0,
+    coinsEarned: Number(log.coinsEarned) || 0,
+    note: String(log.note || '')
+  };
+};
+
+const sanitizeSecretCharacter = (sc, index = 1) => ({
+  id: String(sc?.id || `sec_${Date.now()}_${index}`),
+  name: String(sc?.name || `シークレットぶつみん #${index}`),
+  eventTitle: String(sc?.eventTitle || '特別イベント'),
+  hint: String(sc?.hint || ''),
+  passcode: normalizeSecretPasscode(sc?.passcode || 'BUTSUMIN'),
+  bonusCoins: Math.max(0, Number(sc?.bonusCoins) || 0),
+  unlockMessage: String(sc?.unlockMessage || ''),
+  desc: String(sc?.desc || ''),
+  imageUrl: String(sc?.imageUrl || ''),
+  isActive: sc?.isActive !== false,
+  accentColor: String(sc?.accentColor || '#fbbf24')
+});
+
+const sanitizeStudentRecord = (raw) => {
+  if (!raw || typeof raw !== 'object' || !raw.id) return null;
+  return {
+    ...raw,
+    id: String(raw.id),
     grade: normalizeGrade(raw.grade),
     classNum: String(raw.classNum || '1組'),
     studentNumber: String(raw.studentNumber || '1'),
     fullName: String(raw.fullName || ''),
-    nickname: String(raw.nickname || ''),
-    targetSchool: String(raw.targetSchool || ''),
-    monthlyGoal: String(raw.monthlyGoal || ''),
-    baselineWeekdayMinutes: Math.max(0, Number(raw.baselineWeekdayMinutes) || 0),
-    baselineHolidayMinutes: Math.max(0, Number(raw.baselineHolidayMinutes) || 0),
-    registeredAt: Number(raw.registeredAt) || Date.now(),
-    updatedAt: Number(raw.updatedAt) || Date.now(),
+    nickname: String(raw.nickname || 'たまみん'),
+    transferCode: normalizeTransferCode(raw.transferCode || ''),
     totalPoints: Math.max(0, Number(raw.totalPoints) || 0),
     monthlyPoints: Math.max(0, Number(raw.monthlyPoints) || 0),
     fiscalYearPoints: Math.max(0, Number(raw.fiscalYearPoints) || 0),
-    lastMonthKey: String(raw.lastMonthKey || getMonthKey()),
-    lastFiscalYearKey: String(raw.lastFiscalYearKey || getFiscalYearKey()),
     coins: Math.max(0, Number(raw.coins) || 0),
     totalCoinsEarned: Math.max(0, Number(raw.totalCoinsEarned) || 0),
     feedCount: Math.max(0, Number(raw.feedCount) || 0),
-    fullness: Math.max(0, Math.min(100, raw.fullness !== undefined ? Number(raw.fullness) || 0 : 70)),
+    fullness: Math.max(0, Math.min(100, Number(raw.fullness ?? 70))),
     totalMinutes: Math.max(0, Number(raw.totalMinutes) || 0),
     todayMinutes: Math.max(0, Number(raw.todayMinutes) || 0),
-    lastStudyDate: String(raw.lastStudyDate || ''),
-    lastStreakAchievedDate: String(raw.lastStreakAchievedDate || ''),
-    poopCleanedDate: String(raw.poopCleanedDate || ''),
-    revivedDate: String(raw.revivedDate || ''),
     streakDays: Math.max(0, Number(raw.streakDays) || 0),
     longestStreakDays: Math.max(0, Number(raw.longestStreakDays) || 0),
-    level: Math.max(1, Number(raw.level) || 1),
-    highestLevel: Math.max(1, Number(raw.highestLevel) || 1),
-    stageNumber: Math.max(1, Number(raw.stageNumber) || 1),
-    highestStage,
-    unlockedSecretIds,
-    equippedSecretId: validEquippedSecret,
-    equippedStageNumber,
-    studyLogs,
+    level: Math.max(1, Math.min(MAX_LEVEL, Number(raw.level) || 1)),
+    highestLevel: Math.max(1, Math.min(MAX_LEVEL, Number(raw.highestLevel) || 1)),
+    stageNumber: Math.max(1, Math.min(MAX_EVOLUTION_STAGES, Number(raw.stageNumber) || 1)),
+    highestStage: Math.max(1, Math.min(MAX_EVOLUTION_STAGES, Number(raw.highestStage) || 1)),
+    unlockedSecretIds: Array.isArray(raw.unlockedSecretIds) ? raw.unlockedSecretIds : [],
+    equippedSecretId: String(raw.equippedSecretId || ''),
+    equippedStageNumber: raw.equippedStageNumber ?? null,
+    studyLogs: Array.isArray(raw.studyLogs) ? raw.studyLogs.map(sanitizeStudyLog).filter(Boolean) : [],
     dailyMinutesMap: raw.dailyMinutesMap && typeof raw.dailyMinutesMap === 'object' ? raw.dailyMinutesMap : {}
   };
 };
 
-const sanitizeSecretCharacter = (raw, idx = 0) => {
-  if (!raw || typeof raw !== 'object') return null;
-  return {
-    id: String(raw.id || `sec_${idx}_${Date.now()}`),
-    name: String(raw.name || 'シークレットぶつみん').trim(),
-    eventTitle: String(raw.eventTitle || '特別イベント').trim(),
-    hint: String(raw.hint || '管理者から合言葉を教えてもらおう！').trim(),
-    passcode: normalizeSecretPasscode(raw.passcode || `EVENT${idx + 1}`),
-    bonusCoins: Math.max(0, Math.min(9999, Number(raw.bonusCoins) || 0)),
-    unlockMessage: String(raw.unlockMessage || '合言葉が共鳴し、特別なシークレットぶつみんが仲間になった！').trim(),
-    desc: String(raw.desc || '特別イベントで解放される限定パートナー。').trim(),
-    imageUrl: typeof raw.imageUrl === 'string' ? raw.imageUrl.trim() : '',
-    isActive: raw.isActive !== false,
-    accentColor: String(raw.accentColor || '#fbbf24')
-  };
-};
+const sanitizeAppConfig = (raw = {}) => ({
+  economy: { ...DEFAULT_ECONOMY_CONFIG, ...(raw.economy || {}) },
+  shopFoods: Array.isArray(raw.shopFoods) && raw.shopFoods.length > 0 ? raw.shopFoods : DEFAULT_SHOP_FOODS,
+  secretCharacters: Array.isArray(raw.secretCharacters) ? raw.secretCharacters : DEFAULT_SECRET_CHARACTERS,
+  conditionOverrides: { ...DEFAULT_CONDITION_OVERRIDES, ...(raw.conditionOverrides || {}) },
+  encouragements: Array.isArray(raw.encouragements) && raw.encouragements.length > 0 ? raw.encouragements : DEFAULT_ENCOURAGEMENT_MESSAGES,
+  announcements: Array.isArray(raw.announcements) ? raw.announcements : [],
+  bonusTime: raw.bonusTime || { isActive: false, multiplier: 2, startTimeMs: 0, endTimeMs: 0, durationMinutes: 60 },
+  stageOverrides: raw.stageOverrides && typeof raw.stageOverrides === 'object' ? raw.stageOverrides : {}
+});
 
-const sanitizeAppConfig = (raw) => {
-  const src = raw && typeof raw === 'object' ? raw : {};
-  const rawEco = src.economy && typeof src.economy === 'object' ? src.economy : {};
-  const rawSb = rawEco.streakBonuses && typeof rawEco.streakBonuses === 'object' ? rawEco.streakBonuses : {};
-  const rawCond = src.conditionOverrides && typeof src.conditionOverrides === 'object' ? src.conditionOverrides : {};
-
-  const timeMilestones =
-    Array.isArray(rawEco.timeMilestones) && rawEco.timeMilestones.length > 0
-      ? rawEco.timeMilestones
-          .map((m) => ({
-            minutes: Math.max(1, Number(m?.minutes) || 120),
-            coins: Math.max(0, Number(m?.coins) || 0),
-            label: String(m?.label || `${Math.round((Number(m?.minutes) || 120) / 60)}時間`)
-          }))
-          .sort((a, b) => a.minutes - b.minutes)
-      : DEFAULT_ECONOMY_CONFIG.timeMilestones;
-
-  const shopFoods =
-    Array.isArray(src.shopFoods) && src.shopFoods.length > 0
-      ? src.shopFoods.map((f, idx) => ({
-          id: String(f?.id || `food_${idx}`),
-          name: String(f?.name || 'おやつ'),
-          costCoins: Math.max(1, Number(f?.costCoins) || 5),
-          growthPts: Math.max(0, Number(f?.growthPts) || 5),
-          fullnessGain: Math.max(5, Math.min(100, Number(f?.fullnessGain) || 25)),
-          bonusBadge: String(f?.bonusBadge || ''),
-          imageUrl: String(f?.imageUrl || ''),
-          desc: String(f?.desc || ''),
-          reaction: String(f?.reaction || 'おいしい！ありがとう！')
-        }))
-      : DEFAULT_SHOP_FOODS;
-
-  const secretCharacters = Array.isArray(src.secretCharacters)
-    ? src.secretCharacters.map((sc, idx) => sanitizeSecretCharacter(sc, idx)).filter(Boolean)
-    : DEFAULT_SECRET_CHARACTERS.map((sc, idx) => sanitizeSecretCharacter(sc, idx));
-
-  const encouragements =
-    Array.isArray(src.encouragements) && src.encouragements.length > 0
-      ? src.encouragements.map((e, idx) => ({
-          id: String(e?.id || `enc_${idx}`),
-          badge: String(e?.badge || 'ナイス！'),
-          title: String(e?.title || '今日もおつかれさま！'),
-          body: String(e?.body || '毎日の積み重ねが力になるよ！')
-        }))
-      : DEFAULT_ENCOURAGEMENT_MESSAGES;
-
-  const announcements = Array.isArray(src.announcements)
-    ? src.announcements
-        .filter((a) => a && typeof a === 'object')
-        .map((a, idx) => ({
-          id: String(a.id || `notice_${idx}`),
-          title: String(a.title || '連絡'),
-          body: String(a.body || ''),
-          tone: ['info', 'important', 'event'].includes(a.tone) ? a.tone : 'info',
-          isEnabled: a.isEnabled !== false,
-          createdAt: Number(a.createdAt) || Date.now(),
-          durationHours: Number(a.durationHours) || 0,
-          expiresAt: Number(a.expiresAt) || 0
-        }))
-    : [];
-
-  const rawBt = src.bonusTime && typeof src.bonusTime === 'object' ? src.bonusTime : {};
-
-  return {
-    economy: {
-      pointsPerMinute: Math.max(1, Number(rawEco.pointsPerMinute) || DEFAULT_ECONOMY_CONFIG.pointsPerMinute),
-      dailyStreakGoalMinutes: Math.max(1, Number(rawEco.dailyStreakGoalMinutes) || DEFAULT_ECONOMY_CONFIG.dailyStreakGoalMinutes),
-      timeMilestones,
-      streakBonuses: {
-        tier1MinDays: Math.max(1, Number(rawSb.tier1MinDays) || DEFAULT_ECONOMY_CONFIG.streakBonuses.tier1MinDays),
-        tier1Coins: Math.max(0, Number(rawSb.tier1Coins) || DEFAULT_ECONOMY_CONFIG.streakBonuses.tier1Coins),
-        tier2MinDays: Math.max(2, Number(rawSb.tier2MinDays) || DEFAULT_ECONOMY_CONFIG.streakBonuses.tier2MinDays),
-        tier2Coins: Math.max(0, Number(rawSb.tier2Coins) || DEFAULT_ECONOMY_CONFIG.streakBonuses.tier2Coins),
-        tier3MinDays: Math.max(3, Number(rawSb.tier3MinDays) || DEFAULT_ECONOMY_CONFIG.streakBonuses.tier3MinDays),
-        tier3Coins: Math.max(0, Number(rawSb.tier3Coins) || DEFAULT_ECONOMY_CONFIG.streakBonuses.tier3Coins),
-        tier4MinDays: Math.max(4, Number(rawSb.tier4MinDays) || DEFAULT_ECONOMY_CONFIG.streakBonuses.tier4MinDays),
-        tier4Coins: Math.max(0, Number(rawSb.tier4Coins) || DEFAULT_ECONOMY_CONFIG.streakBonuses.tier4Coins)
-      }
-    },
-    shopFoods,
-    secretCharacters,
-    conditionOverrides: {
-      poopImageUrl: typeof rawCond.poopImageUrl === 'string' ? rawCond.poopImageUrl.trim() : '',
-      sickImageUrl: typeof rawCond.sickImageUrl === 'string' ? rawCond.sickImageUrl.trim() : '',
-      ghostImageUrl: typeof rawCond.ghostImageUrl === 'string' ? rawCond.ghostImageUrl.trim() : '',
-      sickName: typeof rawCond.sickName === 'string' && rawCond.sickName.trim() ? rawCond.sickName.trim() : DEFAULT_CONDITION_OVERRIDES.sickName,
-      ghostName: typeof rawCond.ghostName === 'string' && rawCond.ghostName.trim() ? rawCond.ghostName.trim() : DEFAULT_CONDITION_OVERRIDES.ghostName
-    },
-    encouragements,
-    announcements,
-    stageOverrides: src.stageOverrides && typeof src.stageOverrides === 'object' ? src.stageOverrides : {},
-    bonusTime: {
-      isActive: Boolean(rawBt.isActive),
-      multiplier: Math.max(1.1, Number(rawBt.multiplier) || 2),
-      startTimeMs: Number(rawBt.startTimeMs) || 0,
-      endTimeMs: Number(rawBt.endTimeMs) || 0,
-      durationMinutes: Number(rawBt.durationMinutes) || 60
-    }
-  };
-};
-
-// LocalStorage I/O with safe memory fallback
-const memoryStore = new Map();
-
-const safeStorageGet = (key) => {
+const readActiveStudentId = () => {
   try {
-    return localStorage.getItem(key);
+    return localStorage.getItem(STORAGE_KEYS.ACTIVE_STUDENT_ID) || '';
   } catch {
-    return memoryStore.get(key) ?? null;
+    return '';
   }
 };
-
-const safeStorageSet = (key, value) => {
-  try {
-    localStorage.setItem(key, value);
-    return { ok: true };
-  } catch {
-    memoryStore.set(key, value);
-    return { ok: false, error: '保存容量の上限に達しました。画像サイズを小さくするか、不要な画像を削除してください。' };
-  }
-};
-
-const safeStorageRemove = (key) => {
-  try {
-    localStorage.removeItem(key);
-  } catch {}
-  memoryStore.delete(key);
-};
-
-const readActiveStudentId = () => safeStorageGet(STORAGE_KEYS.ACTIVE_STUDENT_ID) || '';
 const writeActiveStudentId = (id) => {
-  if (id) safeStorageSet(STORAGE_KEYS.ACTIVE_STUDENT_ID, id);
-  else safeStorageRemove(STORAGE_KEYS.ACTIVE_STUDENT_ID);
+  try {
+    localStorage.setItem(STORAGE_KEYS.ACTIVE_STUDENT_ID, id || '');
+  } catch {}
 };
 
 const readStudentsFromLocal = () => {
   try {
-    const raw = safeStorageGet(STORAGE_KEYS.STUDENTS_LIST);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.map(sanitizeStudentRecord).filter((s) => s && s.nickname);
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS.STUDENTS_LIST) || '[]');
+    return Array.isArray(raw) ? raw.map(sanitizeStudentRecord).filter(Boolean) : [];
   } catch {
     return [];
   }
 };
-
 const writeStudentsToLocal = (list) => {
-  safeStorageSet(STORAGE_KEYS.STUDENTS_LIST, JSON.stringify(list));
+  try {
+    localStorage.setItem(STORAGE_KEYS.STUDENTS_LIST, JSON.stringify(list || []));
+  } catch {}
 };
 
 const readAppConfigFromLocal = () => {
   try {
-    const raw = safeStorageGet(STORAGE_KEYS.APP_CONFIG);
-    if (!raw) return sanitizeAppConfig({});
-    return sanitizeAppConfig(JSON.parse(raw));
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS.APP_CONFIG) || '{}');
+    return sanitizeAppConfig(raw);
   } catch {
     return sanitizeAppConfig({});
   }
 };
-
 const writeAppConfigToLocal = (cfg) => {
-  return safeStorageSet(STORAGE_KEYS.APP_CONFIG, JSON.stringify(cfg));
+  try {
+    localStorage.setItem(STORAGE_KEYS.APP_CONFIG, JSON.stringify(cfg));
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err?.message || 'ローカル保存エラー' };
+  }
 };
 
 const readTimerStateFromStorage = () => {
   try {
-    const raw = safeStorageGet(STORAGE_KEYS.TIMER_STATE);
-    if (!raw) return null;
-    const p = JSON.parse(raw);
-    if (!p || typeof p !== 'object') return null;
-    return {
-      timerMode: p.timerMode === 'countdown' ? 'countdown' : 'stopwatch',
-      targetMinutes: Math.max(1, Math.min(719, Number(p.targetMinutes) || 25)),
-      accumulatedSeconds: Math.max(0, Number(p.accumulatedSeconds) || 0),
-      isRunning: Boolean(p.isRunning),
-      startTimeMs: p.startTimeMs ? Number(p.startTimeMs) : null
-    };
+    return JSON.parse(localStorage.getItem(STORAGE_KEYS.TIMER_STATE) || 'null');
   } catch {
     return null;
   }
 };
-
-const writeTimerStateToStorage = (stateObj) => {
-  safeStorageSet(STORAGE_KEYS.TIMER_STATE, JSON.stringify(stateObj));
-};
-
-// ==========================================
-// 3. Firestore 同期ヘルパー
-// ==========================================
-const syncStudentRecordToFirestore = async (student) => {
-  if (!firebaseDb || !student || !student.id) return { ok: false, error: 'db-unavailable' };
+const writeTimerStateToStorage = (state) => {
   try {
-    if (firebaseAuth && !firebaseAuth.currentUser) {
-      await signInAnonymously(firebaseAuth);
-    }
-    const clean = sanitizeStudentRecord(student);
-    if (!clean) return { ok: false, error: 'invalid-student' };
-
-    await setDoc(
-      doc(firebaseDb, 'students', clean.id),
-      {
-        ...clean,
-        updatedAt: Date.now()
-      },
-      { merge: true }
-    );
-
-    await setDoc(
-      doc(firebaseDb, 'leaderboard', clean.id),
-      {
-        id: clean.id,
-        nickname: clean.nickname,
-        grade: clean.grade,
-        level: clean.level,
-        totalMinutes: clean.totalMinutes,
-        totalPoints: clean.totalPoints,
-        monthlyPoints: clean.monthlyPoints,
-        fiscalYearPoints: clean.fiscalYearPoints,
-        lastMonthKey: clean.lastMonthKey,
-        lastFiscalYearKey: clean.lastFiscalYearKey,
-        equippedStageNumber: clean.equippedStageNumber ?? null,
-        equippedSecretId: clean.equippedSecretId || '',
-        lastStudyDate: clean.lastStudyDate || '',
-        poopCleanedDate: clean.poopCleanedDate || '',
-        revivedDate: clean.revivedDate || '',
-        registeredAt: clean.registeredAt || Date.now(),
-        updatedAt: Date.now()
-      },
-      { merge: true }
-    );
-    return { ok: true };
-  } catch (err) {
-    console.error('Firestore student sync failed:', err?.code || err?.message || err);
-    return { ok: false, error: err?.code || err?.message || 'unknown-error' };
-  }
-};
-
-const deleteStudentRecordFromFirestore = async (studentId) => {
-  if (!firebaseDb || !studentId) return;
-  try {
-    await deleteDoc(doc(firebaseDb, 'students', studentId));
-    await deleteDoc(doc(firebaseDb, 'leaderboard', studentId));
-  } catch (err) {
-    console.error('Firestore delete failed:', err?.code || err?.message || err);
-  }
+    localStorage.setItem(STORAGE_KEYS.TIMER_STATE, JSON.stringify(state));
+  } catch {}
 };
 
 const syncAppConfigToFirestore = async (cfg) => {
-  if (!firebaseDb || !cfg) return { ok: false, error: 'db-unavailable' };
+  if (!firebaseDb) return { ok: false };
   try {
-    if (firebaseAuth && !firebaseAuth.currentUser) {
-      await signInAnonymously(firebaseAuth);
-    }
-    await setDoc(doc(firebaseDb, 'appConfig', 'master'), {
-      ...cfg,
-      updatedAt: Date.now()
-    });
+    await setDoc(doc(firebaseDb, 'appConfig', 'master'), cfg, { merge: true });
     return { ok: true };
   } catch (err) {
-    console.error('Firestore config sync failed:', err?.code || err?.message || err);
-    return { ok: false, error: err?.code || err?.message || 'unknown-error' };
+    console.warn('Firestore appConfig sync error:', err);
+    return { ok: false };
   }
 };
 
-// ==========================================
-// 4. エラーバウンダリー
-// ==========================================
+const syncStudentRecordToFirestore = async (record) => {
+  if (!firebaseDb || !record?.id) return { ok: false };
+  try {
+    await setDoc(doc(firebaseDb, 'students', record.id), record, { merge: true });
+    await setDoc(
+      doc(firebaseDb, 'leaderboard', record.id),
+      {
+        id: record.id,
+        grade: record.grade,
+        nickname: record.nickname,
+        totalPoints: record.totalPoints,
+        monthlyPoints: record.monthlyPoints,
+        fiscalYearPoints: record.fiscalYearPoints,
+        lastMonthKey: record.lastMonthKey,
+        lastFiscalYearKey: record.lastFiscalYearKey,
+        totalMinutes: record.totalMinutes,
+        level: record.level,
+        stageNumber: record.stageNumber,
+        highestStage: record.highestStage,
+        equippedSecretId: record.equippedSecretId,
+        equippedStageNumber: record.equippedStageNumber,
+        unlockedSecretIds: record.unlockedSecretIds,
+        updatedAt: record.updatedAt || Date.now()
+      },
+      { merge: true }
+    );
+    return { ok: true };
+  } catch (err) {
+    console.warn('Firestore student sync error:', err);
+    return { ok: false };
+  }
+};
+
+const deleteStudentRecordFromFirestore = async (id) => {
+  if (!firebaseDb || !id) return;
+  await deleteDoc(doc(firebaseDb, 'students', id));
+  await deleteDoc(doc(firebaseDb, 'leaderboard', id));
+};
+
+const resizeImageFileToDataUrl = (file, maxSize = 320, quality = 0.88) =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('画像の読み込みに失敗しました'));
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('画像形式が正しくありません'));
+      img.onload = () => {
+        const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/png', quality));
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+
+const PoopArt = ({ customImageUrl = '', size = 46 }) =>
+  customImageUrl ? (
+    <img src={customImageUrl} alt="うんち" style={{ width: size, height: size }} className="object-contain" />
+  ) : (
+    <span style={{ fontSize: Math.round(size * 0.78) }} className="leading-none select-none" role="img" aria-label="うんち">
+      💩
+    </span>
+  );
+
+const SickButsuminArt = ({ customImageUrl = '', size = 68 }) =>
+  customImageUrl ? (
+    <img src={customImageUrl} alt="風邪ぶつみん" style={{ width: size, height: size }} className="object-contain" />
+  ) : (
+    <span style={{ fontSize: Math.round(size * 0.72) }} className="leading-none select-none" role="img" aria-label="風邪">
+      🤒
+    </span>
+  );
+
+const GhostButsuminArt = ({ customImageUrl = '', size = 68 }) =>
+  customImageUrl ? (
+    <img src={customImageUrl} alt="おばけぶつみん" style={{ width: size, height: size }} className="object-contain" />
+  ) : (
+    <span style={{ fontSize: Math.round(size * 0.72) }} className="leading-none select-none" role="img" aria-label="おばけ">
+      👻
+    </span>
+  );
+
+const FoodItemArt = ({ food, size = 44 }) =>
+  food?.imageUrl ? (
+    <img src={food.imageUrl} alt={food.name} style={{ width: size, height: size }} className="object-contain rounded-lg" />
+  ) : (
+    <span style={{ fontSize: Math.round(size * 0.72) }} className="leading-none select-none" role="img" aria-label={food?.name || 'ごはん'}>
+      🍰
+    </span>
+  );
+
+const SecretButsuminArt = ({ secretChar, size = 72, locked = false }) => {
+  if (locked) {
+    return (
+      <div
+        style={{ width: size, height: size }}
+        className="rounded-2xl bg-slate-950 border border-slate-800 flex items-center justify-center text-slate-600 font-black text-2xl select-none"
+      >
+        ?
+      </div>
+    );
+  }
+  return secretChar?.imageUrl ? (
+    <img src={secretChar.imageUrl} alt={secretChar.name} style={{ width: size, height: size }} className="object-contain rounded-xl" />
+  ) : (
+    <div
+      style={{ width: size, height: size }}
+      className="rounded-2xl bg-gradient-to-br from-amber-400/25 to-yellow-500/25 border border-amber-400/50 flex items-center justify-center text-amber-300 select-none"
+    >
+      <Crown style={{ width: size * 0.5, height: size * 0.5 }} />
+    </div>
+  );
+};
+
+const ButsuminArt = ({
+  stageNumber = 1,
+  size = 120,
+  locked = false,
+  isStudying = false,
+  isHungry = false,
+  tapBurstKey = 0,
+  customImageUrl = '',
+  equippedSecret = null,
+  careCondition = 'normal',
+  conditionOverrides = DEFAULT_CONDITION_OVERRIDES
+}) => {
+  if (locked) {
+    return (
+      <div
+        style={{ width: size, height: size }}
+        className="rounded-2xl bg-slate-950/80 border border-slate-800 flex items-center justify-center text-slate-600 font-black text-xl select-none"
+      >
+        ?
+      </div>
+    );
+  }
+  const animClass =
+    tapBurstKey > 0
+      ? 'butsumin-tap-a'
+      : isStudying
+      ? 'butsumin-study'
+      : isHungry
+      ? 'butsumin-hungry'
+      : 'butsumin-idle';
+
+  if (careCondition === 'ghost') {
+    return (
+      <div className={animClass}>
+        <GhostButsuminArt customImageUrl={conditionOverrides?.ghostImageUrl} size={size} />
+      </div>
+    );
+  }
+  if (careCondition === 'sick') {
+    return (
+      <div className={animClass}>
+        <SickButsuminArt customImageUrl={conditionOverrides?.sickImageUrl} size={size} />
+      </div>
+    );
+  }
+  if (equippedSecret) {
+    return (
+      <div className={animClass}>
+        <SecretButsuminArt secretChar={equippedSecret} size={size} />
+      </div>
+    );
+  }
+  const imgSrc = customImageUrl || `./images/stage_${String(stageNumber).padStart(2, '0')}.png`;
+  return (
+    <div className={`flex items-center justify-center ${animClass}`} style={{ width: size, height: size }}>
+      <img
+        src={imgSrc}
+        alt={`ぶつみん 第${stageNumber}形態`}
+        style={{ width: size, height: size }}
+        className="object-contain select-none"
+        onError={(e) => {
+          e.currentTarget.style.display = 'none';
+        }}
+      />
+    </div>
+  );
+};
+
+const SecretUnlockCeremonyModal = ({ unlockData, onEquipNow, onClose }) => {
+  if (!unlockData?.secretChar) return null;
+  const { secretChar, bonusCoins } = unlockData;
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
+      <div className="w-full max-w-sm bg-gradient-to-b from-amber-950 via-slate-900 to-slate-950 border-2 border-amber-400 rounded-3xl p-6 text-center space-y-4 shadow-2xl">
+        <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-400 text-slate-950 text-xs font-black">
+          <Crown className="w-3.5 h-3.5" />
+          <span>シークレット解放！</span>
+        </span>
+        <h3 className="text-xl font-black text-white">{secretChar.name}</h3>
+        <div className="flex justify-center py-2">
+          <SecretButsuminArt secretChar={secretChar} size={130} />
+        </div>
+        {bonusCoins > 0 && <p className="text-sm font-black text-amber-300">特典 +{bonusCoins} コイン獲得！</p>}
+        <p className="text-xs text-slate-200 leading-relaxed">{secretChar.unlockMessage}</p>
+        <div className="flex gap-2">
+          <button type="button" onClick={onClose} className="flex-1 py-2.5 rounded-2xl bg-slate-800 text-slate-200 text-xs font-bold">
+            閉じる
+          </button>
+          <button type="button" onClick={onEquipNow} className="flex-1 py-2.5 rounded-2xl bg-amber-400 text-slate-950 text-xs font-black">
+            今すぐ着せ替える
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 class AppErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
-    this.state = { hasError: false, errorMsg: '' };
+    this.state = { hasError: false, message: '' };
   }
-
   static getDerivedStateFromError(error) {
-    return { hasError: true, errorMsg: error?.message ? String(error.message) : '' };
+    return { hasError: true, message: error?.message || '画面の描画中にエラーが発生しました' };
   }
-
+  componentDidCatch(error, info) {
+    console.error('AppErrorBoundary caught:', error, info);
+  }
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-dvh w-full bg-slate-950 text-slate-100 flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-slate-900 border border-rose-500/50 rounded-3xl p-6 text-center space-y-4 shadow-2xl">
-            <AlertTriangle className="w-10 h-10 text-rose-400 mx-auto" />
-            <h2 className="text-lg font-black text-white">表示エラーが発生しました</h2>
-            <p className="text-xs text-slate-300 leading-relaxed">
-              学習データを保持したまま画面を再描画します。
-            </p>
-            {this.state.errorMsg && (
-              <p className="text-[10px] font-mono text-rose-300 bg-slate-950/90 border border-rose-500/30 rounded-xl p-2 break-all">
-                {this.state.errorMsg}
-              </p>
-            )}
+        <div className="min-h-dvh bg-slate-950 text-slate-100 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-slate-900 border border-rose-500/50 rounded-3xl p-6 text-center space-y-3">
+            <h2 className="text-base font-black text-rose-300">エラーが発生しました</h2>
+            <p className="text-xs text-slate-300 break-words">{this.state.message}</p>
             <button
               type="button"
-              onClick={() => this.setState({ hasError: false, errorMsg: '' })}
-              className="w-full py-3 rounded-2xl bg-lime-400 text-slate-950 font-black text-xs shadow-lg"
+              onClick={() => window.location.reload()}
+              className="w-full py-2.5 rounded-2xl bg-blue-600 text-white text-xs font-extrabold"
             >
-              画面を再描画する
+              ページを再読み込み
             </button>
           </div>
         </div>
@@ -1042,692 +866,542 @@ class AppErrorBoundary extends React.Component {
   }
 }
 
-const getTapMotionClass = (tapBurstKey) => {
-  if (!tapBurstKey || tapBurstKey <= 0) return '';
-  const mod = tapBurstKey % 3;
-  if (mod === 1) return 'butsumin-tap-a';
-  if (mod === 2) return 'butsumin-tap-b';
-  return 'butsumin-tap-c';
+// 日本の祝日リスト（2025年〜2027年・振替休日含む）
+const JP_HOLIDAYS = {
+  '2025-04-29': '昭和の日',
+  '2025-05-03': '憲法記念日',
+  '2025-05-04': 'みどりの日',
+  '2025-05-05': 'こどもの日',
+  '2025-05-06': '振替休日',
+  '2025-07-21': '海の日',
+  '2025-08-11': '山の日',
+  '2025-09-15': '敬老の日',
+  '2025-09-23': '秋分の日',
+  '2025-10-13': 'スポーツの日',
+  '2025-11-03': '文化の日',
+  '2025-11-23': '勤労感謝の日',
+  '2025-11-24': '振替休日',
+  '2026-01-01': '元日',
+  '2026-01-12': '成人の日',
+  '2026-02-11': '建国記念の日',
+  '2026-02-23': '天皇誕生日',
+  '2026-03-20': '春分の日',
+  '2026-04-29': '昭和の日',
+  '2026-05-03': '憲法記念日',
+  '2026-05-04': 'みどりの日',
+  '2026-05-05': 'こどもの日',
+  '2026-05-06': '振替休日',
+  '2026-07-20': '海の日',
+  '2026-08-11': '山の日',
+  '2026-09-21': '敬老の日',
+  '2026-09-22': '国民の休日',
+  '2026-09-23': '秋分の日',
+  '2026-10-12': 'スポーツの日',
+  '2026-11-03': '文化の日',
+  '2026-11-23': '勤労感謝の日',
+  '2027-01-01': '元日',
+  '2027-01-11': '成人の日',
+  '2027-02-11': '建国記念の日',
+  '2027-02-23': '天皇誕生日',
+  '2027-03-21': '春分の日',
+  '2027-03-22': '振替休日',
+  '2027-04-29': '昭和の日',
+  '2027-05-03': '憲法記念日',
+  '2027-05-04': 'みどりの日',
+  '2027-05-05': 'こどもの日',
+  '2027-07-19': '海の日',
+  '2027-08-11': '山の日',
+  '2027-09-20': '敬老の日',
+  '2027-09-23': '秋分の日',
+  '2027-10-11': 'スポーツの日',
+  '2027-11-03': '文化の日',
+  '2027-11-23': '勤労感謝の日'
 };
 
-// ==========================================
-const buildPublicImageUrl = (fileName) => {
-  const cleanName = String(fileName || '').replace(/^\/+/, '');
-  if (!cleanName) return '';
-  const base = typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.BASE_URL
-    ? import.meta.env.BASE_URL
-    : '/';
-  return `${base.endsWith('/') ? base : `${base}/`}${cleanName}`;
-};
+const CHART_RANGES = [
+  { key: '7d', label: '1週間' },
+  { key: '30d', label: '1ヶ月' },
+  { key: '1y', label: '1年' },
+  { key: 'all', label: '全期間' },
+  { key: 'custom', label: '期間指定' }
+];
 
-const PublicAssetImage = ({
-  customImageUrl = '',
-  fallbackFile = '',
-  alt = '',
-  className = '',
-  children = null
-}) => {
-  const primarySrc = typeof customImageUrl === 'string' ? customImageUrl.trim() : '';
-  const fallbackSrc = fallbackFile ? buildPublicImageUrl(fallbackFile) : '';
-  const initialSrc = primarySrc || fallbackSrc;
+// 勉強きろくグラフ（1週間・1ヶ月・1年・全期間・期間指定／土日祝色分け／縦軸メモリ線／1日平均）
+const StudyRecordChart = ({ dailyMinutesMap = {}, dailyStreakGoalMins = 120 }) => {
+  const todayKey = getDateKey(0);
+  const [range, setRange] = useState('7d');
+  const [customStart, setCustomStart] = useState(() => getDateKey(-13));
+  const [customEnd, setCustomEnd] = useState(() => todayKey);
+  const [selectedBarIndex, setSelectedBarIndex] = useState(null);
 
-  const [currentSrc, setCurrentSrc] = React.useState(initialSrc);
-  const [stage, setStage] = React.useState(primarySrc ? 'custom' : fallbackSrc ? 'public' : 'fallback');
-
-  React.useEffect(() => {
-    if (primarySrc) {
-      setCurrentSrc(primarySrc);
-      setStage('custom');
-    } else if (fallbackSrc) {
-      setCurrentSrc(fallbackSrc);
-      setStage('public');
-    } else {
-      setCurrentSrc('');
-      setStage('fallback');
+  const applyPreset = (preset) => {
+    setSelectedBarIndex(null);
+    if (preset === 'lastMonth') {
+      const now = new Date();
+      const first = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+      const last = new Date(now.getFullYear(), now.getMonth(), 0);
+      const fmt = (d) =>
+        `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      setCustomStart(fmt(first));
+      setCustomEnd(fmt(last));
+    } else if (preset === '2weeks') {
+      setCustomStart(getDateKey(-13));
+      setCustomEnd(todayKey);
+    } else if (preset === '3months') {
+      setCustomStart(getDateKey(-89));
+      setCustomEnd(todayKey);
     }
-  }, [primarySrc, fallbackSrc]);
-
-  const handleError = () => {
-    if (stage === 'custom' && fallbackSrc && currentSrc !== fallbackSrc) {
-      setCurrentSrc(fallbackSrc);
-      setStage('public');
-      return;
-    }
-    setStage('fallback');
   };
 
-  if (stage === 'fallback' || !currentSrc) {
-    return children;
-  }
+  const {
+    chartData,
+    totalMinutes,
+    averageValue,
+    maxVal,
+    yTicks,
+    activeDays,
+    isDailyView,
+    customSpanDays
+  } = useMemo(() => {
+    const parseLocal = (str) => {
+      const [y, m, d] = String(str || todayKey).split('-').map(Number);
+      const dt = new Date(y, (m || 1) - 1, d || 1);
+      dt.setHours(0, 0, 0, 0);
+      return dt;
+    };
+    const toKey = (d) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+    const today = parseLocal(todayKey);
+    const weekdays = ['日', '月', '火', '水', '木', '金', '土'];
+    const byDay = new Map();
+    Object.entries(dailyMinutesMap || {}).forEach(([k, v]) => {
+      const num = Math.max(0, Number(v) || 0);
+      if (k && num > 0) byDay.set(k, num);
+    });
+
+    let data = [];
+    let activeCount = 0;
+    let dailyMode = true;
+    let spanDays = 0;
+
+    const buildDailyData = (startDate, endDate) => {
+      const items = [];
+      for (let d = new Date(startDate); d <= endDate; d.setDate(d.getDate() + 1)) {
+        const key = toKey(d);
+        const dow = d.getDay();
+        const holidayName = JP_HOLIDAYS[key] || null;
+        const mins = byDay.get(key) || 0;
+        if (mins > 0) activeCount += 1;
+
+        let dayType = 'weekday';
+        if (dow === 0 || holidayName) dayType = 'sun-hol';
+        else if (dow === 6) dayType = 'sat';
+        const dowLabel = holidayName ? '祝' : weekdays[dow];
+
+        items.push({
+          key,
+          dateLabel: `${d.getMonth() + 1}/${d.getDate()}`,
+          subLabel: `(${dowLabel})`,
+          fullLabel: holidayName
+            ? `${d.getMonth() + 1}月${d.getDate()}日（${weekdays[dow]}・${holidayName}）`
+            : `${d.getMonth() + 1}月${d.getDate()}日（${weekdays[dow]}）`,
+          value: mins,
+          dayType,
+          isToday: key === todayKey,
+          isGoalMet: mins >= dailyStreakGoalMins
+        });
+      }
+      return items;
+    };
+
+    if (range === '7d' || range === '30d') {
+      const days = range === '7d' ? 7 : 30;
+      const start = new Date(today);
+      start.setDate(today.getDate() - (days - 1));
+      data = buildDailyData(start, today);
+      spanDays = days;
+      dailyMode = true;
+    } else if (range === 'custom') {
+      let sDate = customStart ? parseLocal(customStart) : new Date(today);
+      let eDate = customEnd ? parseLocal(customEnd) : new Date(today);
+      if (sDate > eDate) {
+        const tmp = sDate;
+        sDate = eDate;
+        eDate = tmp;
+      }
+      spanDays = Math.round((eDate - sDate) / 86400000) + 1;
+      if (spanDays <= 62) {
+        dailyMode = true;
+        data = buildDailyData(sDate, eDate);
+      } else {
+        dailyMode = false;
+        const byMonth = new Map();
+        const monthDays = new Map();
+        for (let d = new Date(sDate); d <= eDate; d.setDate(d.getDate() + 1)) {
+          const key = toKey(d);
+          const ym = key.slice(0, 7);
+          const mins = byDay.get(key) || 0;
+          byMonth.set(ym, (byMonth.get(ym) || 0) + mins);
+          if (mins > 0) monthDays.set(ym, (monthDays.get(ym) || 0) + 1);
+        }
+        data = Array.from(byMonth.keys())
+          .sort()
+          .map((ym) => {
+            const [y, m] = ym.split('-');
+            activeCount += monthDays.get(ym) || 0;
+            return {
+              key: ym,
+              dateLabel: `${y.slice(2)}/${Number(m)}`,
+              subLabel: '',
+              fullLabel: `${y}年${Number(m)}月`,
+              value: byMonth.get(ym) || 0,
+              dayType: 'month',
+              isToday: ym === todayKey.slice(0, 7)
+            };
+          });
+      }
+    } else {
+      dailyMode = false;
+      const byMonth = new Map();
+      const monthDays = new Map();
+      for (const [dateStr, mins] of byDay.entries()) {
+        const ym = dateStr.slice(0, 7);
+        byMonth.set(ym, (byMonth.get(ym) || 0) + mins);
+        if (mins > 0) monthDays.set(ym, (monthDays.get(ym) || 0) + 1);
+      }
+
+      if (range === '1y') {
+        const start1y = new Date(today.getFullYear(), today.getMonth() - 11, 1);
+        spanDays = Math.round((today - start1y) / 86400000) + 1;
+        data = Array.from({ length: 12 }, (_, i) => {
+          const d = new Date(today.getFullYear(), today.getMonth() - (11 - i), 1);
+          const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+          activeCount += monthDays.get(ym) || 0;
+          return {
+            key: ym,
+            dateLabel: `${d.getMonth() + 1}月`,
+            subLabel: '',
+            fullLabel: `${d.getFullYear()}年${d.getMonth() + 1}月`,
+            value: byMonth.get(ym) || 0,
+            dayType: 'month',
+            isToday: ym === todayKey.slice(0, 7)
+          };
+        });
+      } else {
+        const allDates = Array.from(byDay.keys()).sort();
+        if (allDates.length > 0) {
+          spanDays = Math.round((today - parseLocal(allDates[0])) / 86400000) + 1;
+        } else {
+          spanDays = 1;
+        }
+        const sortedMonths = Array.from(byMonth.keys()).sort();
+        if (sortedMonths.length === 0) {
+          const ym = todayKey.slice(0, 7);
+          const [y, m] = ym.split('-');
+          data = [{ key: ym, dateLabel: `${y.slice(2)}/${Number(m)}`, subLabel: '', fullLabel: `${y}年${Number(m)}月`, value: 0, dayType: 'month', isToday: true }];
+        } else {
+          data = sortedMonths.map((ym) => {
+            const [y, m] = ym.split('-');
+            activeCount += monthDays.get(ym) || 0;
+            return {
+              key: ym,
+              dateLabel: `${y.slice(2)}/${Number(m)}`,
+              subLabel: '',
+              fullLabel: `${y}年${Number(m)}月`,
+              value: byMonth.get(ym) || 0,
+              dayType: 'month',
+              isToday: ym === todayKey.slice(0, 7)
+            };
+          });
+        }
+      }
+    }
+
+    const total = data.reduce((s, item) => s + item.value, 0);
+    const avgVal = spanDays > 0 ? Math.round(total / spanDays) : 0;
+    const rawMax = Math.max(...data.map((d) => d.value), dailyMode ? Math.max(60, dailyStreakGoalMins) : 600);
+
+    const maxHours = rawMax / 60;
+    let tickUnitHours = 20;
+    if (dailyMode) {
+      if (maxHours <= 2) tickUnitHours = 0.5;
+      else if (maxHours <= 5) tickUnitHours = 1;
+      else tickUnitHours = 2;
+    } else {
+      if (maxHours <= 10) tickUnitHours = 2;
+      else if (maxHours <= 25) tickUnitHours = 5;
+      else if (maxHours <= 50) tickUnitHours = 10;
+    }
+    const tickUnitMinutes = tickUnitHours * 60;
+    const max = Math.ceil(rawMax / tickUnitMinutes) * tickUnitMinutes;
+    const ticks = [];
+    for (let v = max; v >= 0; v -= tickUnitMinutes) {
+      ticks.push({
+        value: v,
+        label: v === 0 ? '0' : v % 60 === 0 ? `${v / 60}時間` : `${Math.floor(v / 60) > 0 ? `${Math.floor(v / 60)}h` : ''}${v % 60}m`
+      });
+    }
+
+    return {
+      chartData: data,
+      totalMinutes: total,
+      averageValue: avgVal,
+      maxVal: max,
+      yTicks: ticks,
+      activeDays: activeCount,
+      isDailyView: dailyMode,
+      customSpanDays: spanDays
+    };
+  }, [dailyMinutesMap, range, customStart, customEnd, todayKey, dailyStreakGoalMins]);
+
+  const activeItem = selectedBarIndex !== null && chartData[selectedBarIndex] ? chartData[selectedBarIndex] : null;
+  const isDenseDaily = isDailyView && chartData.length > 14;
+
+  const getBarColorClass = (item, isSelected) => {
+    if (item.value === 0) return 'bg-slate-800';
+    if (item.dayType === 'sun-hol') {
+      return isSelected ? 'bg-gradient-to-t from-rose-500 to-orange-300' : 'bg-gradient-to-t from-rose-600 to-orange-400';
+    }
+    if (item.dayType === 'sat') {
+      return isSelected ? 'bg-gradient-to-t from-sky-400 to-cyan-200' : 'bg-gradient-to-t from-sky-500 to-cyan-300';
+    }
+    return isSelected ? 'bg-gradient-to-t from-emerald-400 to-lime-300' : 'bg-gradient-to-t from-blue-600 to-cyan-400';
+  };
+
+  const getLabelColorClass = (item, isSelected) => {
+    if (isSelected) return 'text-lime-300 font-black';
+    if (item.dayType === 'sun-hol') return 'text-rose-400 font-bold';
+    if (item.dayType === 'sat') return 'text-sky-400 font-bold';
+    if (item.isToday) return 'text-amber-300 font-black';
+    return 'text-slate-400 font-medium';
+  };
 
   return (
-    <img
-      src={currentSrc}
-      alt={alt}
-      className={className}
-      onError={handleError}
-    />
-  );
-};
-
-// 5. ぶつみんキャラクター＆うんち・風邪・おばけ・おやつアート
-// ==========================================
-const PoopArt = ({ customImageUrl = '', size = 44 }) => {
-  if (true) {
-    return (
-      <div style={{ width: size, height: size }} className="relative flex items-center justify-center select-none">
-        <PublicAssetImage
-          customImageUrl={customImageUrl}
-          fallbackFile="images/poop.png"
-          alt="うんち"
-          className="w-full h-full object-contain rounded-xl drop-shadow-md"
-        />
+    <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-sm font-extrabold text-white flex items-center gap-1.5">
+          <BarChart3 className="w-4 h-4 text-cyan-400" />
+          <span>勉強きろくグラフ</span>
+        </h3>
+        <span className="text-[10px] font-bold text-amber-300 bg-amber-500/15 border border-amber-400/30 px-2 py-0.5 rounded-full">
+          {activeDays}日 きろく
+        </span>
       </div>
-    );
-  }
-  return (
-    <div style={{ width: size, height: size }} className="relative flex items-center justify-center select-none">
-      <svg viewBox="0 0 80 80" className="w-full h-full overflow-visible drop-shadow-md">
-        <path d="M28,16 Q25,10 29,5" fill="none" stroke="#a3e635" strokeWidth="2.5" strokeLinecap="round" opacity="0.8" />
-        <path d="M42,14 Q39,8 43,3" fill="none" stroke="#a3e635" strokeWidth="2.5" strokeLinecap="round" opacity="0.8" />
-        <path d="M54,17 Q51,11 55,6" fill="none" stroke="#a3e635" strokeWidth="2.5" strokeLinecap="round" opacity="0.8" />
-        <ellipse cx="40" cy="61" rx="26" ry="11" fill="#78350f" stroke="#451a03" strokeWidth="2.5" />
-        <ellipse cx="40" cy="48" rx="20" ry="10" fill="#92400e" stroke="#451a03" strokeWidth="2.5" />
-        <path
-          d="M27,41 C27,31 36,27 40,21 C44,27 53,31 53,41 Z"
-          fill="#b45309"
-          stroke="#451a03"
-          strokeWidth="2.5"
-          strokeLinejoin="round"
-        />
-        <circle cx="34" cy="48" r="2.2" fill="#fef3c7" />
-        <circle cx="46" cy="48" r="2.2" fill="#fef3c7" />
-        <path d="M37,52 Q40,55 43,52" fill="none" stroke="#fef3c7" strokeWidth="2" strokeLinecap="round" />
-      </svg>
-    </div>
-  );
-};
 
-const SickButsuminArt = ({ customImageUrl = '', size = 124, animate = true, tapBurstKey = 0 }) => {
-  const motionClass = !animate
-    ? ''
-    : tapBurstKey > 0
-    ? getTapMotionClass(tapBurstKey)
-    : 'butsumin-hungry';
-
-  if (true) {
-    return (
-      <div
-        key={tapBurstKey > 0 ? `sick-tap-${tapBurstKey}` : 'sick-steady'}
-        style={{ width: size, height: size }}
-        className={`relative flex items-center justify-center select-none will-change-transform ${motionClass}`}
-      >
-        <PublicAssetImage
-          customImageUrl={customImageUrl}
-          fallbackFile="images/sick.png"
-          alt="風邪ぶつみん"
-          className="w-full h-full object-contain rounded-2xl drop-shadow-[0_6px_16px_rgba(96,165,250,0.45)]"
-        />
+      {/* 期間切り替えタブ */}
+      <div className="grid grid-cols-5 gap-1 bg-slate-950 p-1 rounded-2xl border border-slate-800">
+        {CHART_RANGES.map((r) => (
+          <button
+            key={r.key}
+            type="button"
+            onClick={() => {
+              setRange(r.key);
+              setSelectedBarIndex(null);
+            }}
+            className={`py-1.5 text-[10px] sm:text-xs font-extrabold rounded-xl transition whitespace-nowrap ${
+              range === r.key ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            {r.label}
+          </button>
+        ))}
       </div>
-    );
-  }
 
-  return (
-    <div
-      key={tapBurstKey > 0 ? `sick-tap-${tapBurstKey}` : 'sick-steady'}
-      style={{ width: size, height: size }}
-      className={`relative flex items-center justify-center select-none will-change-transform ${motionClass}`}
-    >
-      <svg
-        viewBox="0 0 140 140"
-        className="w-full h-full overflow-visible"
-        style={{ filter: 'drop-shadow(0 6px 16px rgba(96, 165, 250, 0.4))' }}
-      >
-        <circle cx="70" cy="74" r="50" fill="rgba(96, 165, 250, 0.2)" />
-        <ellipse cx="40" cy="48" rx="11" ry="8" transform="rotate(-25 40 48)" fill="#60a5fa" />
-        <ellipse cx="100" cy="48" rx="11" ry="8" transform="rotate(25 100 48)" fill="#60a5fa" />
-
-        <rect x="32" y="36" width="76" height="74" rx="35" fill="#93c5fd" stroke="#dbeafe" strokeWidth="3" />
-        <ellipse cx="70" cy="88" rx="22" ry="14" fill="#e0f2fe" opacity="0.9" />
-
-        <ellipse cx="70" cy="34" rx="20" ry="9" fill="#f43f5e" stroke="#ffe4e6" strokeWidth="2" />
-        <path d="M62,25 L78,25 L73,31 L67,31 Z" fill="#fda4af" />
-        <circle cx="70" cy="23" r="4" fill="#ffe4e6" />
-
-        <path d="M47,63 L59,67 M59,63 L47,67" stroke="#1e3a8a" strokeWidth="3" strokeLinecap="round" />
-        <path d="M81,67 L93,63 M81,63 L93,67" stroke="#1e3a8a" strokeWidth="3" strokeLinecap="round" />
-
-        <ellipse cx="43" cy="73" rx="6.5" ry="3.8" fill="#f43f5e" opacity="0.85" />
-        <ellipse cx="97" cy="73" rx="6.5" ry="3.8" fill="#f43f5e" opacity="0.85" />
-
-        <path d="M67,71 Q64,81 68,82 Q71,82 69,71 Z" fill="#e0f2fe" stroke="#38bdf8" strokeWidth="1.2" />
-        <path
-          d="M61,80 Q65,76 70,80 Q75,76 79,80"
-          fill="none"
-          stroke="#1e3a8a"
-          strokeWidth="2.8"
-          strokeLinecap="round"
-        />
-
-        <g transform="rotate(-24 96 82)">
-          <rect x="78" y="79" width="34" height="6" rx="3" fill="#ffffff" stroke="#64748b" strokeWidth="1.5" />
-          <rect x="81" y="81" width="18" height="2" fill="#ef4444" />
-        </g>
-
-        <path d="M25,56 Q21,64 25,66 Q29,64 25,56 Z" fill="#38bdf8" />
-        <path d="M116,58 Q112,66 116,68 Q120,66 116,58 Z" fill="#38bdf8" />
-      </svg>
-    </div>
-  );
-};
-
-const GhostButsuminArt = ({ customImageUrl = '', size = 124, animate = true, tapBurstKey = 0 }) => {
-  const motionClass = !animate
-    ? ''
-    : tapBurstKey > 0
-    ? getTapMotionClass(tapBurstKey)
-    : 'butsumin-idle';
-
-  if (true) {
-    return (
-      <div
-        key={tapBurstKey > 0 ? `ghost-tap-${tapBurstKey}` : 'ghost-steady'}
-        style={{ width: size, height: size }}
-        className={`relative flex items-center justify-center select-none will-change-transform ${motionClass}`}
-      >
-        <PublicAssetImage
-          customImageUrl={customImageUrl}
-          fallbackFile="images/ghost.png"
-          alt="おばけぶつみん"
-          className="w-full h-full object-contain rounded-2xl drop-shadow-[0_6px_18px_rgba(192,132,252,0.5)]"
-        />
-      </div>
-    );
-  }
-
-  return (
-    <div
-      key={tapBurstKey > 0 ? `ghost-tap-${tapBurstKey}` : 'ghost-steady'}
-      style={{ width: size, height: size }}
-      className={`relative flex items-center justify-center select-none will-change-transform ${motionClass}`}
-    >
-      <svg
-        viewBox="0 0 140 140"
-        className="w-full h-full overflow-visible"
-        style={{ filter: 'drop-shadow(0 8px 20px rgba(192, 132, 252, 0.5))' }}
-      >
-        <circle cx="70" cy="70" r="54" fill="rgba(168, 85, 247, 0.22)" />
-        <ellipse cx="70" cy="18" rx="18" ry="5.5" fill="none" stroke="#fde047" strokeWidth="3" />
-
-        <circle cx="24" cy="54" r="6" fill="#67e8f9" opacity="0.8" />
-        <path d="M24,42 Q20,49 24,54 Q28,49 24,42 Z" fill="#a5f3fc" />
-        <circle cx="116" cy="48" r="5" fill="#e879f9" opacity="0.8" />
-        <path d="M116,37 Q112,43 116,48 Q120,43 116,37 Z" fill="#f5d0fe" />
-
-        <path
-          d="M34,68 C34,40 50,28 70,28 C90,28 106,40 106,68 C106,86 98,98 86,104 C79,108 75,115 82,122 C66,120 56,112 52,102 C40,96 34,84 34,68 Z"
-          fill="#f3e8ff"
-          stroke="#c084fc"
-          strokeWidth="3"
-          opacity="0.93"
-        />
-
-        <path
-          d="M36,68 C24,66 20,76 28,80 C32,81 36,78 38,75"
-          fill="#f3e8ff"
-          stroke="#c084fc"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-        />
-        <path
-          d="M104,68 C116,66 120,76 112,80 C108,81 104,78 102,75"
-          fill="#f3e8ff"
-          stroke="#c084fc"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-        />
-
-        <polygon points="70,22 61,34 79,34" fill="#ffffff" stroke="#94a3b8" strokeWidth="1.8" />
-
-        <ellipse cx="55" cy="60" rx="5.5" ry="7" fill="#3b0764" />
-        <ellipse cx="85" cy="60" rx="5.5" ry="7" fill="#3b0764" />
-        <circle cx="53" cy="57" r="2" fill="#ffffff" />
-        <circle cx="83" cy="57" r="2" fill="#ffffff" />
-
-        <ellipse cx="44" cy="69" rx="5.5" ry="3" fill="#d8b4fe" />
-        <ellipse cx="96" cy="69" rx="5.5" ry="3" fill="#d8b4fe" />
-        <ellipse cx="70" cy="74" rx="5.5" ry="6.5" fill="#581c87" />
-      </svg>
-    </div>
-  );
-};
-
-const SecretButsuminArt = ({
-  secretChar,
-  size = 120,
-  locked = false,
-  animate = true,
-  isStudying = false,
-  isEating = false,
-  tapBurstKey = 0
-}) => {
-  if (locked) {
-    return (
-      <div
-        style={{ width: size, height: size }}
-        className="rounded-2xl bg-slate-950/90 border border-amber-500/30 flex flex-col items-center justify-center text-amber-500/70 select-none"
-      >
-        <Gift className="w-6 h-6 mb-1 text-amber-400/80" />
-        <span className="text-[10px] font-black tracking-widest text-amber-300/80">EX SECRET</span>
-      </div>
-    );
-  }
-
-  const motionClass = !animate
-    ? ''
-    : tapBurstKey > 0
-    ? getTapMotionClass(tapBurstKey)
-    : isEating || isStudying
-    ? 'butsumin-study'
-    : 'butsumin-idle';
-
-  if (secretChar?.imageUrl) {
-    return (
-      <div
-        key={tapBurstKey > 0 ? `sec-tap-${tapBurstKey}` : 'sec-steady'}
-        style={{ width: size, height: size }}
-        className={`relative flex items-center justify-center select-none will-change-transform ${motionClass}`}
-      >
-        <PublicAssetImage
-          customImageUrl={secretChar.imageUrl}
-          fallbackFile={`images/secret_${secretChar.id || 'default'}.png`}
-          alt={secretChar.name || 'シークレット'}
-          className="w-full h-full object-contain rounded-2xl drop-shadow-[0_6px_16px_rgba(251,191,36,0.45)]"
-        />
-      </div>
-    );
-  }
-
-  const accent = secretChar?.accentColor || '#fbbf24';
-
-  return (
-    <div
-      key={tapBurstKey > 0 ? `sec-tap-${tapBurstKey}` : 'sec-steady'}
-      style={{ width: size, height: size }}
-      className={`relative flex items-center justify-center select-none will-change-transform ${motionClass}`}
-    >
-      <svg
-        viewBox="0 0 140 140"
-        className="w-full h-full overflow-visible"
-        style={{ filter: 'drop-shadow(0 6px 18px rgba(251, 191, 36, 0.45))' }}
-      >
-        <circle cx="70" cy="72" r="54" fill="rgba(251, 191, 36, 0.22)" />
-        <ellipse
-          cx="70"
-          cy="76"
-          rx="60"
-          ry="21"
-          fill="none"
-          stroke="#fde047"
-          strokeWidth="2.2"
-          strokeDasharray="6 4"
-          transform="rotate(-14 70 76)"
-        />
-        <ellipse
-          cx="70"
-          cy="76"
-          rx="60"
-          ry="21"
-          fill="none"
-          stroke="#38bdf8"
-          strokeWidth="1.8"
-          strokeDasharray="5 5"
-          transform="rotate(14 70 76)"
-        />
-
-        <g fill="#fef08a" opacity="0.95">
-          <path d="M26,72 C4,50 8,28 34,46 C23,55 25,63 34,68 Z" />
-          <path d="M114,72 C136,50 132,28 106,46 C117,55 115,63 106,68 Z" />
-        </g>
-
-        <circle cx="38" cy="44" r="13" fill="#f8fafc" />
-        <circle cx="102" cy="44" r="13" fill="#f8fafc" />
-        <circle cx="34" cy="56" r="10" fill="#e2e8f0" />
-        <circle cx="106" cy="56" r="10" fill="#e2e8f0" />
-
-        <polygon points="50,30 57,14 70,24 83,14 90,30" fill="#fde047" stroke="#f59e0b" strokeWidth="2.2" />
-        <circle cx="70" cy="12" r="3.5" fill="#38bdf8" />
-
-        <rect x="32" y="32" width="76" height="76" rx="36" fill={accent} stroke="#fef9c3" strokeWidth="3.5" />
-        <ellipse cx="70" cy="86" rx="23" ry="15" fill="#fef9c3" opacity="0.92" />
-
-        <circle cx="54" cy="62" r="5.8" fill="#0f172a" />
-        <circle cx="86" cy="62" r="5.8" fill="#0f172a" />
-        <polygon points="54,57 55.5,60 58.5,60 56,62 57,65 54,63 51,65 52,62 49.5,60 52.5,60" fill="#ffffff" />
-        <polygon points="86,57 87.5,60 90.5,60 88,62 89,65 86,63 83,65 84,62 81.5,60 84.5,60" fill="#ffffff" />
-
-        <ellipse cx="43" cy="70" rx="5.5" ry="3.2" fill="#fb7185" opacity="0.8" />
-        <ellipse cx="97" cy="70" rx="5.5" ry="3.2" fill="#fb7185" opacity="0.8" />
-        <path d="M62,72 Q70,80 78,72" fill="none" stroke="#0f172a" strokeWidth="3" strokeLinecap="round" />
-
-        {isStudying && !isEating && (
-          <g>
-            <rect x="44" y="95" width="52" height="20" rx="5" fill="#ffffff" stroke="#f59e0b" strokeWidth="2.2" />
-            <line x1="70" y1="95" x2="70" y2="115" stroke="#f59e0b" strokeWidth="2.2" />
-            <line x1="50" y1="101" x2="65" y2="101" stroke="#94a3b8" strokeWidth="1.5" />
-            <line x1="75" y1="101" x2="90" y2="101" stroke="#94a3b8" strokeWidth="1.5" />
-          </g>
-        )}
-      </svg>
-    </div>
-  );
-};
-
-const ButsuminArt = ({
-  stageNumber = 1,
-  size = 120,
-  locked = false,
-  animate = true,
-  isStudying = false,
-  isEating = false,
-  isHungry = false,
-  tapBurstKey = 0,
-  customImageUrl = null,
-  equippedSecret = null,
-  careCondition = 'normal',
-  conditionOverrides = DEFAULT_CONDITION_OVERRIDES
-}) => {
-  if (!locked && careCondition === 'ghost') {
-    return (
-      <GhostButsuminArt
-        customImageUrl={conditionOverrides?.ghostImageUrl || ''}
-        size={size}
-        animate={animate}
-        tapBurstKey={tapBurstKey}
-      />
-    );
-  }
-
-  if (!locked && careCondition === 'sick') {
-    return (
-      <SickButsuminArt
-        customImageUrl={conditionOverrides?.sickImageUrl || ''}
-        size={size}
-        animate={animate}
-        tapBurstKey={tapBurstKey}
-      />
-    );
-  }
-
-  if (!locked && equippedSecret) {
-    return (
-      <SecretButsuminArt
-        secretChar={equippedSecret}
-        size={size}
-        locked={false}
-        animate={animate}
-        isStudying={isStudying}
-        isEating={isEating}
-        tapBurstKey={tapBurstKey}
-      />
-    );
-  }
-
-  const st = Math.max(1, Math.min(MAX_EVOLUTION_STAGES, Number(stageNumber) || 1));
-
-  if (locked) {
-    return (
-      <div
-        style={{ width: size, height: size }}
-        className="rounded-2xl bg-slate-950/90 border border-slate-800 flex flex-col items-center justify-center text-slate-600 select-none"
-      >
-        <Lock className="w-6 h-6 mb-1 text-slate-600" />
-        <span className="text-[10px] font-black tracking-widest">SECRET</span>
-      </div>
-    );
-  }
-
-  const motionClass = !animate
-    ? ''
-    : tapBurstKey > 0
-    ? getTapMotionClass(tapBurstKey)
-    : isEating
-    ? 'butsumin-study'
-    : isStudying
-    ? 'butsumin-study'
-    : isHungry
-    ? 'butsumin-hungry'
-    : 'butsumin-idle';
-
-  if (!locked) {
-    return (
-      <div
-        key={tapBurstKey > 0 ? `tap-${tapBurstKey}` : 'steady'}
-        style={{ width: size, height: size }}
-        className={`relative flex items-center justify-center select-none will-change-transform ${motionClass}`}
-      >
-        <PublicAssetImage
-          customImageUrl={customImageUrl}
-          fallbackFile={`images/stage_${String(st).padStart(2, '0')}.png`}
-          alt={`第${st}形態`}
-          className="w-full h-full object-contain rounded-2xl drop-shadow-lg"
-        />
-      </div>
-    );
-  }
-
-  const palettes = [
-    { main: '#38bdf8', sub: '#e0f2fe', accent: '#a3e635', glow: 'rgba(56,189,248,0.35)' },
-    { main: '#a3e635', sub: '#ecfccb', accent: '#38bdf8', glow: 'rgba(163,230,53,0.35)' },
-    { main: '#fbbf24', sub: '#fef3c7', accent: '#f97316', glow: 'rgba(251,191,36,0.35)' },
-    { main: '#c084fc', sub: '#f3e8ff', accent: '#38bdf8', glow: 'rgba(192,132,252,0.35)' },
-    { main: '#f472b6', sub: '#fce7f3', accent: '#fde047', glow: 'rgba(244,114,182,0.35)' },
-    { main: '#2dd4bf', sub: '#ccfbf1', accent: '#818cf8', glow: 'rgba(45,212,191,0.35)' }
-  ];
-  const pal = palettes[(st - 1) % palettes.length];
-  const hasOrbit = st >= 5;
-  const hasWings = st >= 12;
-  const hasCrown = st >= 20;
-
-  return (
-    <div
-      key={tapBurstKey > 0 ? `tap-${tapBurstKey}` : 'steady'}
-      style={{ width: size, height: size }}
-      className={`relative flex items-center justify-center select-none will-change-transform ${motionClass}`}
-      title={isStudying ? '勉強中！' : undefined}
-    >
-      <svg
-        viewBox="0 0 140 140"
-        className="w-full h-full overflow-visible"
-        style={{ filter: `drop-shadow(0 6px 16px ${pal.glow})` }}
-      >
-        <circle cx="70" cy="72" r={isStudying || isEating ? 52 + (st % 8) : 46 + (st % 8)} fill={pal.glow} />
-
-        {hasOrbit && (
-          <ellipse
-            cx="70"
-            cy="76"
-            rx="58"
-            ry="20"
-            fill="none"
-            stroke={pal.accent}
-            strokeWidth="2"
-            strokeDasharray="6 4"
-            transform="rotate(-14 70 76)"
-          />
-        )}
-
-        {hasWings && (
-          <g fill={pal.sub} opacity="0.9">
-            <path d="M26,72 C6,52 10,32 34,48 C24,56 26,64 34,68 Z" />
-            <path d="M114,72 C134,52 130,32 106,48 C116,56 114,64 106,68 Z" />
-          </g>
-        )}
-
-        {st === 1 ? (
-          <g>
-            <path
-              d="M70,22 C96,22 108,58 108,82 C108,106 91,118 70,118 C49,118 32,106 32,82 C32,58 44,22 70,22 Z"
-              fill={pal.sub}
-              stroke={pal.main}
-              strokeWidth="4"
-            />
-            <circle cx="56" cy="64" r="7" fill={pal.main} opacity="0.55" />
-            <circle cx="84" cy="78" r="9" fill={pal.accent} opacity="0.55" />
-            <circle cx="66" cy="96" r="6" fill={pal.main} opacity="0.45" />
-            <polygon points="70,38 73,46 81,46 75,51 77,59 70,54 63,59 65,51 59,46 67,46" fill={pal.accent} />
-          </g>
-        ) : (
-          <g>
-            <line x1="70" y1="30" x2="70" y2="16" stroke={pal.accent} strokeWidth="3.5" strokeLinecap="round" />
-            <circle cx="70" cy="14" r="5" fill={pal.accent} />
-            <circle cx="43" cy="40" r="10" fill={pal.main} />
-            <circle cx="97" cy="40" r="10" fill={pal.main} />
-
-            {hasCrown && (
-              <polygon points="52,28 58,15 70,24 82,15 88,28" fill="#fde047" stroke="#f59e0b" strokeWidth="2" />
-            )}
-
-            <rect x="32" y="32" width="76" height="76" rx="36" fill={pal.main} stroke="#ffffff" strokeWidth="3" />
-            <ellipse cx="70" cy="86" rx="22" ry="15" fill={pal.sub} opacity="0.9" />
-
-            <circle cx="54" cy="62" r="5.5" fill="#0f172a" />
-            <circle cx="86" cy="62" r="5.5" fill="#0f172a" />
-            <circle cx="52" cy="60" r="2" fill="#ffffff" />
-            <circle cx="84" cy="60" r="2" fill="#ffffff" />
-
-            <ellipse cx="43" cy="70" rx="5.5" ry="3.2" fill="#fb7185" opacity="0.75" />
-            <ellipse cx="97" cy="70" rx="5.5" ry="3.2" fill="#fb7185" opacity="0.75" />
-
-            <path d="M62,71 Q70,79 78,71" fill="none" stroke="#0f172a" strokeWidth="3" strokeLinecap="round" />
-
-            {isStudying && !isEating && (
-              <g>
-                <rect x="44" y="95" width="52" height="20" rx="5" fill="#ffffff" stroke="#3b82f6" strokeWidth="2.2" />
-                <line x1="70" y1="95" x2="70" y2="115" stroke="#3b82f6" strokeWidth="2.2" />
-                <line x1="50" y1="101" x2="65" y2="101" stroke="#94a3b8" strokeWidth="1.5" />
-                <line x1="50" y1="106" x2="64" y2="106" stroke="#94a3b8" strokeWidth="1.5" />
-                <line x1="75" y1="101" x2="90" y2="101" stroke="#94a3b8" strokeWidth="1.5" />
-                <line x1="75" y1="106" x2="89" y2="106" stroke="#94a3b8" strokeWidth="1.5" />
-              </g>
-            )}
-          </g>
-        )}
-      </svg>
-    </div>
-  );
-};
-
-const FoodItemArt = ({ food, size = 44 }) => {
-  if (food?.imageUrl) {
-    return (
-      <img
-        src={food.imageUrl}
-        alt={food.name}
-        style={{ width: size, height: size }}
-        className="object-contain rounded-xl"
-      />
-    );
-  }
-  const cost = Number(food?.costCoins) || 5;
-  const color = cost >= 30 ? '#f472b6' : cost >= 18 ? '#c084fc' : cost >= 10 ? '#38bdf8' : '#fbbf24';
-  return (
-    <svg viewBox="0 0 64 64" style={{ width: size, height: size }}>
-      <circle cx="32" cy="34" r="22" fill={color} opacity="0.25" />
-      <ellipse cx="32" cy="44" rx="20" ry="7" fill="#e2e8f0" />
-      <path d="M18,42 C18,24 46,24 46,42 Z" fill={color} />
-      <circle cx="32" cy="21" r="5" fill="#fde047" />
-      <circle cx="24" cy="33" r="2.5" fill="#ffffff" />
-      <circle cx="39" cy="34" r="2.5" fill="#ffffff" />
-    </svg>
-  );
-};
-
-// ==========================================
-// 6. シークレットキャラ解放・特別召喚演出モーダル
-// ==========================================
-const SecretUnlockCeremonyModal = ({ unlockData, onEquipNow, onClose }) => {
-  const [phase, setPhase] = useState('summoning');
-
-  useEffect(() => {
-    if (!unlockData) return;
-    setPhase('summoning');
-    const t2 = setTimeout(() => {
-      setPhase('revealed');
-    }, 1250);
-    return () => clearTimeout(t2);
-  }, [unlockData]);
-
-  if (!unlockData || !unlockData.secretChar) return null;
-  const { secretChar, bonusCoins } = unlockData;
-
-  return (
-    <div className="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-lg flex items-center justify-center p-4 overflow-hidden select-none">
-      <div className="relative z-10 w-full max-w-sm bg-gradient-to-b from-amber-950/90 via-indigo-950/95 to-slate-950 border-2 border-amber-400/80 rounded-3xl p-6 shadow-2xl text-center space-y-4">
-        {phase !== 'revealed' ? (
-          <>
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-400/50 text-amber-200 text-xs font-extrabold animate-pulse">
-              <Gift className="w-4 h-4 text-amber-400" />
-              <span>合言葉が共鳴している……！</span>
+      {/* 期間指定コントロール */}
+      {range === 'custom' && (
+        <div className="bg-slate-950/90 border border-slate-800 rounded-2xl p-3 space-y-2 overflow-hidden">
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-[11px] font-bold text-slate-400 w-9 shrink-0">開始</span>
+              <input
+                type="date"
+                value={customStart}
+                onChange={(e) => {
+                  setCustomStart(e.target.value);
+                  setSelectedBarIndex(null);
+                }}
+                className="flex-1 w-full min-w-0 max-w-full box-border bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs font-bold text-white"
+              />
             </div>
-            <div className="py-8 flex items-center justify-center relative">
-              <div className="absolute w-44 h-44 rounded-full bg-amber-400/25 animate-ping" />
-              <div className="w-24 h-24 rounded-3xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center shadow-2xl animate-bounce">
-                <Crown className="w-12 h-12 text-slate-950" />
-              </div>
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-[11px] font-bold text-slate-400 w-9 shrink-0">終了</span>
+              <input
+                type="date"
+                value={customEnd}
+                onChange={(e) => {
+                  setCustomEnd(e.target.value);
+                  setSelectedBarIndex(null);
+                }}
+                className="flex-1 w-full min-w-0 max-w-full box-border bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs font-bold text-white"
+              />
             </div>
-            <p className="text-sm font-black text-amber-300 animate-pulse">特別パートナーを召喚中……！</p>
-          </>
-        ) : (
-          <>
-            <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 text-xs font-black shadow-lg">
-              <Crown className="w-4 h-4" />
-              <span>SECRET UNLOCK! 限定キャラ獲得！</span>
-            </div>
+          </div>
 
-            <div className="space-y-0.5">
-              <p className="text-[11px] font-extrabold text-amber-300">{secretChar.eventTitle}</p>
-              <h3 className="text-xl font-black text-white leading-snug">{secretChar.name}</h3>
-            </div>
-
-            <div className="flex justify-center py-2 relative">
-              <div className="absolute inset-0 bg-amber-400/20 blur-2xl rounded-full" />
-              <div className="relative scale-105 transition-transform duration-500">
-                <SecretButsuminArt secretChar={secretChar} size={172} animate={true} />
-              </div>
-            </div>
-
-            <div className="bg-slate-950/90 rounded-2xl p-3.5 border border-amber-400/40 text-left space-y-1.5">
-              <p className="text-xs font-extrabold text-amber-200 leading-relaxed">「{secretChar.unlockMessage}」</p>
-              <p className="text-[11px] text-slate-300 leading-relaxed pt-1 border-t border-slate-800/80">
-                {secretChar.desc}
-              </p>
-              {bonusCoins > 0 && (
-                <p className="text-xs font-black text-lime-400 flex items-center gap-1 pt-1">
-                  <Coins className="w-4 h-4 text-amber-400 shrink-0" />
-                  <span>イベント特典：ぶつみんコイン +{bonusCoins}枚 獲得！</span>
-                </p>
-              )}
-            </div>
-
-            <div className="flex gap-2 pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-slate-800">
+            <div className="flex flex-wrap items-center gap-1">
               <button
                 type="button"
-                onClick={onClose}
-                className="flex-1 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-extrabold text-xs"
+                onClick={() => applyPreset('lastMonth')}
+                className="px-2 py-1 text-[10px] font-bold rounded-full bg-slate-900 border border-slate-700 text-slate-300"
               >
-                図鑑にしまう
+                先月
               </button>
               <button
                 type="button"
-                onClick={onEquipNow}
-                className="flex-1 py-3 rounded-2xl bg-gradient-to-r from-amber-400 to-lime-400 text-slate-950 font-black text-xs shadow-lg hover:brightness-105 flex items-center justify-center gap-1"
+                onClick={() => applyPreset('2weeks')}
+                className="px-2 py-1 text-[10px] font-bold rounded-full bg-slate-900 border border-slate-700 text-slate-300"
               >
-                <Shirt className="w-4 h-4" />
-                <span>今すぐ着せ替える！</span>
+                直近2週間
+              </button>
+              <button
+                type="button"
+                onClick={() => applyPreset('3months')}
+                className="px-2 py-1 text-[10px] font-bold rounded-full bg-slate-900 border border-slate-700 text-slate-300"
+              >
+                3ヶ月
               </button>
             </div>
-          </>
+            <span className="text-[10px] font-bold text-cyan-300 bg-cyan-500/15 px-2 py-0.5 rounded-full whitespace-nowrap">
+              {customSpanDays}日間（{isDailyView ? '日別' : '月別集計'}）
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* 合計・1日平均 */}
+      <div className="grid grid-cols-2 gap-2">
+        <div className="rounded-2xl bg-slate-950/80 border border-slate-800 px-3 py-2">
+          <span className="text-[10px] font-bold text-slate-400 block">合計勉強時間</span>
+          <span className="text-sm font-black text-white">{formatMinutes(totalMinutes)}</span>
+        </div>
+        <div className="rounded-2xl bg-slate-950/80 border border-slate-800 px-3 py-2">
+          <span className="text-[10px] font-bold text-cyan-300 block">1日平均</span>
+          <span className="text-sm font-black text-lime-400">{formatMinutes(averageValue)}</span>
+        </div>
+      </div>
+
+      {/* 選択中のバー詳細 */}
+      <div className="min-h-[26px] flex items-center justify-center">
+        {activeItem ? (
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-800 border border-slate-700 text-[11px] font-bold text-white">
+            <span>{activeItem.fullLabel}：</span>
+            <span className="text-lime-300 font-black">{formatMinutes(activeItem.value)}</span>
+          </div>
+        ) : (
+          <span className="text-[10px] font-bold text-slate-500">バーをタップすると詳細を表示します</span>
+        )}
+      </div>
+
+      {/* 棒グラフ本体 */}
+      <div className="bg-slate-950/80 border border-slate-800 rounded-2xl pt-3 pb-2 px-2 overflow-hidden">
+        <div className="relative h-44 flex w-full">
+          {/* 縦軸メモリラベル */}
+          <div
+            className={`shrink-0 w-10 pr-1.5 flex flex-col justify-between text-right select-none ${
+              range === '7d' ? 'pb-8' : 'pb-5'
+            }`}
+          >
+            {yTicks.map((tick) => (
+              <span key={tick.value} className="text-[9px] font-bold text-slate-500 leading-none whitespace-nowrap">
+                {tick.label}
+              </span>
+            ))}
+          </div>
+
+          {/* ガイド線＋バー */}
+          <div
+            className={`relative flex-1 min-w-0 h-full flex items-end justify-between ${
+              isDenseDaily ? 'gap-[1px]' : 'gap-0.5'
+            }`}
+          >
+            <div
+              className={`absolute inset-0 flex flex-col justify-between pointer-events-none ${
+                range === '7d' ? 'pb-8' : 'pb-5'
+              }`}
+            >
+              {yTicks.map((tick) => (
+                <div
+                  key={tick.value}
+                  className={`w-full ${
+                    tick.value === 0 ? 'border-b border-slate-600' : 'border-b border-dashed border-slate-800'
+                  }`}
+                />
+              ))}
+            </div>
+
+            {chartData.map((item, idx) => {
+              const heightPct = maxVal > 0 ? (item.value / maxVal) * 100 : 0;
+              const isSelected = selectedBarIndex === idx;
+              const bgBandClass =
+                isDenseDaily && item.dayType === 'sun-hol'
+                  ? 'bg-rose-500/15 rounded-sm'
+                  : isDenseDaily && item.dayType === 'sat'
+                  ? 'bg-sky-500/15 rounded-sm'
+                  : '';
+              const showLabel = isDenseDaily
+                ? chartData.length <= 21
+                  ? idx % 3 === 0 || idx === chartData.length - 1
+                  : idx % Math.ceil(chartData.length / 6) === 0 || idx === chartData.length - 1
+                : isDailyView && chartData.length > 7
+                ? idx % 2 === 0 || idx === chartData.length - 1
+                : !isDailyView && chartData.length > 14
+                ? idx % 2 === 0 || idx === chartData.length - 1
+                : true;
+
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => setSelectedBarIndex(isSelected ? null : idx)}
+                  className={`relative z-10 flex-1 min-w-0 h-full flex flex-col items-center justify-end focus:outline-none ${bgBandClass}`}
+                >
+                  <div className="w-full flex-1 flex items-end justify-center pb-1 px-[1px]">
+                    <div
+                      className={`w-full ${
+                        isDenseDaily ? 'max-w-[10px]' : 'max-w-[26px]'
+                      } rounded-t-md transition-all duration-500 ${getBarColorClass(item, isSelected)}`}
+                      style={item.value > 0 ? { height: `${Math.max(heightPct, 4)}%` } : undefined}
+                    />
+                  </div>
+
+                  {range === '7d' ? (
+                    <div className={`h-7 flex flex-col items-center justify-center leading-tight ${getLabelColorClass(item, isSelected)}`}>
+                      <span className="text-[10px]">{item.dateLabel}</span>
+                      <span className="text-[9px]">{item.subLabel}</span>
+                    </div>
+                  ) : (
+                    <span className={`h-4 text-[9px] leading-4 whitespace-nowrap ${getLabelColorClass(item, isSelected)}`}>
+                      {showLabel ? item.dateLabel : ''}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* 凡例 */}
+        {isDailyView ? (
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 mt-2 pt-2 border-t border-slate-800 text-[10px] font-bold">
+            <span className="flex items-center gap-1 text-slate-300">
+              <span className="w-2.5 h-2.5 rounded-sm bg-gradient-to-t from-blue-600 to-cyan-400 inline-block" />
+              平日
+            </span>
+            <span className="flex items-center gap-1 text-sky-400">
+              <span className="w-2.5 h-2.5 rounded-sm bg-gradient-to-t from-sky-500 to-cyan-300 inline-block" />
+              土曜
+            </span>
+            <span className="flex items-center gap-1 text-rose-400">
+              <span className="w-2.5 h-2.5 rounded-sm bg-gradient-to-t from-rose-600 to-orange-400 inline-block" />
+              日曜・祝日
+            </span>
+          </div>
+        ) : (
+          <div className="flex items-center justify-center gap-1.5 mt-2 pt-2 border-t border-slate-800 text-[10px] text-slate-400 font-bold">
+            <span className="w-2.5 h-2.5 rounded-sm bg-gradient-to-t from-blue-600 to-cyan-400 inline-block" />
+            <span>月別の合計勉強時間</span>
+          </div>
         )}
       </div>
     </div>
@@ -3256,22 +2930,21 @@ function ButsuminStudyMain() {
           }
         });
 
-        setAllStudents((prev) => {
-          const mergedMap = new Map();
-          const prevMap = new Map(prev.map((s) => [s.id, s]));
-          remoteMap.forEach((rem, id) => {
-            const existing = prevMap.get(id);
-            if (!existing || (rem.updatedAt || 0) >= (existing.updatedAt || 0)) {
-              const merged = sanitizeStudentRecord({ ...existing, ...rem, id });
-              if (merged) mergedMap.set(id, merged);
-            } else {
-              mergedMap.set(id, existing);
-            }
+        if (remoteMap.size > 0) {
+          setAllStudents((prev) => {
+            const mergedMap = new Map(prev.map((s) => [s.id, s]));
+            remoteMap.forEach((rem, id) => {
+              const existing = mergedMap.get(id);
+              if (!existing || (rem.updatedAt || 0) >= (existing.updatedAt || 0)) {
+                const merged = sanitizeStudentRecord({ ...existing, ...rem, id });
+                if (merged) mergedMap.set(id, merged);
+              }
+            });
+            const nextList = Array.from(mergedMap.values());
+            writeStudentsToLocal(nextList);
+            return nextList;
           });
-          const nextList = Array.from(mergedMap.values());
-          writeStudentsToLocal(nextList);
-          return nextList;
-        });
+        }
       },
       (err) => {
         console.error('Firestore leaderboard listener error:', err?.code || err?.message || err);
@@ -3734,27 +3407,26 @@ function ButsuminStudyMain() {
   // 12-3. 生徒データ保存・更新（ローカル + Firestore 同時同期）
   // ==========================================
   const upsertStudent = useCallback((targetId, patch) => {
-    const currentList = readStudentsFromLocal();
-    const idx = currentList.findIndex((s) => s && s.id === targetId);
-    const baseObj = idx >= 0 ? currentList[idx] : { id: targetId };
-    const mergedSanitized = sanitizeStudentRecord({
-      ...baseObj,
-      ...patch,
-      id: targetId,
-      updatedAt: Date.now()
-    });
-    if (!mergedSanitized) return;
-
+    let updatedRecordForCloud = null;
     setAllStudents((prev) => {
-      const basePrev = Array.isArray(prev) && prev.length > 0 ? prev : currentList;
-      const pIdx = basePrev.findIndex((s) => s && s.id === targetId);
-      const nextList = pIdx >= 0 ? [...basePrev] : [...basePrev, mergedSanitized];
-      if (pIdx >= 0) nextList[pIdx] = mergedSanitized;
+      const idx = prev.findIndex((s) => s && s.id === targetId);
+      const baseObj = idx >= 0 ? prev[idx] : { id: targetId };
+      const mergedSanitized = sanitizeStudentRecord({
+        ...baseObj,
+        ...patch,
+        id: targetId,
+        updatedAt: Date.now()
+      });
+      if (!mergedSanitized) return prev;
+      updatedRecordForCloud = mergedSanitized;
+      const nextList = idx >= 0 ? [...prev] : [...prev, mergedSanitized];
+      if (idx >= 0) nextList[idx] = mergedSanitized;
       writeStudentsToLocal(nextList);
       return nextList;
     });
-
-    syncStudentRecordToFirestore(mergedSanitized);
+    if (updatedRecordForCloud) {
+      syncStudentRecordToFirestore(updatedRecordForCloud);
+    }
   }, []);
 
   const openQuickGoalEditor = () => {
@@ -5403,27 +5075,6 @@ function ButsuminStudyMain() {
     return totalPoints;
   }, [rankingPeriod, monthlyPoints, fiscalYearPoints, totalPoints]);
 
-  const last14DaysChartData = useMemo(() => {
-    const map = (meRecord && meRecord.dailyMinutesMap) || {};
-    const days = [];
-    let maxMins = dailyStreakGoalMins;
-    for (let offset = -13; offset <= 0; offset++) {
-      const dateKey = getDateKey(offset);
-      const mins = Math.max(0, Number(map[dateKey]) || 0);
-      if (mins > maxMins) maxMins = mins;
-      const parts = dateKey.split('-');
-      days.push({
-        dateKey,
-        label: `${parseInt(parts[1], 10)}/${parseInt(parts[2], 10)}`,
-        dayShort: String(parseInt(parts[2], 10)),
-        mins,
-        isGoalMet: mins >= dailyStreakGoalMins,
-        isToday: offset === 0
-      });
-    }
-    return { days, maxMins };
-  }, [meRecord, dailyStreakGoalMins]);
-
   const filteredAdminStudents = useMemo(() => {
     const q = adminSearchQuery.trim().toLowerCase();
     const list = allStudents.filter((st) => {
@@ -6692,48 +6343,10 @@ function ButsuminStudyMain() {
             </div>
           </div>
 
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-extrabold text-white flex items-center gap-1.5">
-                <BarChart3 className="w-4 h-4 text-cyan-400" />
-                <span>直近14日間の日別自習時間（分）</span>
-              </h3>
-              <span className="text-[10px] font-bold text-lime-400 flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-lime-400 inline-block" />
-                <span>{formatMinutes(dailyStreakGoalMins)}以上で達成</span>
-              </span>
-            </div>
-
-            <div className="pt-2 pb-1">
-              <div className="grid gap-1 items-end h-32" style={{ gridTemplateColumns: 'repeat(14, minmax(0, 1fr))' }}>
-                {last14DaysChartData.days.map((d) => {
-                  const heightPx =
-                    d.mins > 0 ? Math.max(6, Math.round((d.mins / last14DaysChartData.maxMins) * 112)) : 3;
-                  return (
-                    <div key={d.dateKey} className="flex flex-col items-center justify-end h-full">
-                      <span className="text-[8px] font-bold text-slate-400 mb-1 leading-none">
-                        {d.mins > 0 ? d.mins : ''}
-                      </span>
-                      <div
-                        title={`${d.label}: ${d.mins}分`}
-                        className={`w-full rounded-t-md transition-all duration-500 ${
-                          d.mins === 0
-                            ? 'bg-slate-800'
-                            : d.isGoalMet
-                            ? 'bg-gradient-to-t from-emerald-500 to-lime-400'
-                            : 'bg-gradient-to-t from-blue-600 to-cyan-400'
-                        } ${d.isToday ? 'ring-1 ring-white' : ''}`}
-                        style={{ height: `${heightPx}px` }}
-                      />
-                      <span className={`text-[9px] mt-1 font-bold ${d.isToday ? 'text-lime-400' : 'text-slate-500'}`}>
-                        {d.dayShort}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
+          <StudyRecordChart
+            dailyMinutesMap={meRecord.dailyMinutesMap}
+            dailyStreakGoalMins={dailyStreakGoalMins}
+          />
 
           <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
