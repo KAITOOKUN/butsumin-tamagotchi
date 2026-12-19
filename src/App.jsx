@@ -3192,21 +3192,22 @@ function ButsuminStudyMain() {
           }
         });
 
-        if (remoteMap.size > 0) {
-          setAllStudents((prev) => {
-            const mergedMap = new Map(prev.map((s) => [s.id, s]));
-            remoteMap.forEach((rem, id) => {
-              const existing = mergedMap.get(id);
-              if (!existing || (rem.updatedAt || 0) >= (existing.updatedAt || 0)) {
-                const merged = sanitizeStudentRecord({ ...existing, ...rem, id });
-                if (merged) mergedMap.set(id, merged);
-              }
-            });
-            const nextList = Array.from(mergedMap.values());
-            writeStudentsToLocal(nextList);
-            return nextList;
+        setAllStudents((prev) => {
+          const mergedMap = new Map();
+          const prevMap = new Map(prev.map((s) => [s.id, s]));
+          remoteMap.forEach((rem, id) => {
+            const existing = prevMap.get(id);
+            if (!existing || (rem.updatedAt || 0) >= (existing.updatedAt || 0)) {
+              const merged = sanitizeStudentRecord({ ...existing, ...rem, id });
+              if (merged) mergedMap.set(id, merged);
+            } else {
+              mergedMap.set(id, existing);
+            }
           });
-        }
+          const nextList = Array.from(mergedMap.values());
+          writeStudentsToLocal(nextList);
+          return nextList;
+        });
       },
       (err) => {
         console.error('Firestore leaderboard listener error:', err?.code || err?.message || err);
