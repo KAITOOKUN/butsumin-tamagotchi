@@ -1051,14 +1051,74 @@ const getTapMotionClass = (tapBurstKey) => {
 };
 
 // ==========================================
+const buildPublicImageUrl = (fileName) => {
+  const cleanName = String(fileName || '').replace(/^\/+/, '');
+  if (!cleanName) return '';
+  const base = typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.BASE_URL
+    ? import.meta.env.BASE_URL
+    : '/';
+  return `${base.endsWith('/') ? base : `${base}/`}${cleanName}`;
+};
+
+const PublicAssetImage = ({
+  customImageUrl = '',
+  fallbackFile = '',
+  alt = '',
+  className = '',
+  children = null
+}) => {
+  const primarySrc = typeof customImageUrl === 'string' ? customImageUrl.trim() : '';
+  const fallbackSrc = fallbackFile ? buildPublicImageUrl(fallbackFile) : '';
+  const initialSrc = primarySrc || fallbackSrc;
+
+  const [currentSrc, setCurrentSrc] = React.useState(initialSrc);
+  const [stage, setStage] = React.useState(primarySrc ? 'custom' : fallbackSrc ? 'public' : 'fallback');
+
+  React.useEffect(() => {
+    if (primarySrc) {
+      setCurrentSrc(primarySrc);
+      setStage('custom');
+    } else if (fallbackSrc) {
+      setCurrentSrc(fallbackSrc);
+      setStage('public');
+    } else {
+      setCurrentSrc('');
+      setStage('fallback');
+    }
+  }, [primarySrc, fallbackSrc]);
+
+  const handleError = () => {
+    if (stage === 'custom' && fallbackSrc && currentSrc !== fallbackSrc) {
+      setCurrentSrc(fallbackSrc);
+      setStage('public');
+      return;
+    }
+    setStage('fallback');
+  };
+
+  if (stage === 'fallback' || !currentSrc) {
+    return children;
+  }
+
+  return (
+    <img
+      src={currentSrc}
+      alt={alt}
+      className={className}
+      onError={handleError}
+    />
+  );
+};
+
 // 5. ぶつみんキャラクター＆うんち・風邪・おばけ・おやつアート
 // ==========================================
 const PoopArt = ({ customImageUrl = '', size = 44 }) => {
-  if (customImageUrl) {
+  if (true) {
     return (
       <div style={{ width: size, height: size }} className="relative flex items-center justify-center select-none">
-        <img
-          src={customImageUrl}
+        <PublicAssetImage
+          customImageUrl={customImageUrl}
+          fallbackFile="images/poop.png"
           alt="うんち"
           className="w-full h-full object-contain rounded-xl drop-shadow-md"
         />
@@ -1095,15 +1155,16 @@ const SickButsuminArt = ({ customImageUrl = '', size = 124, animate = true, tapB
     ? getTapMotionClass(tapBurstKey)
     : 'butsumin-hungry';
 
-  if (customImageUrl) {
+  if (true) {
     return (
       <div
         key={tapBurstKey > 0 ? `sick-tap-${tapBurstKey}` : 'sick-steady'}
         style={{ width: size, height: size }}
         className={`relative flex items-center justify-center select-none will-change-transform ${motionClass}`}
       >
-        <img
-          src={customImageUrl}
+        <PublicAssetImage
+          customImageUrl={customImageUrl}
+          fallbackFile="images/sick.png"
           alt="風邪ぶつみん"
           className="w-full h-full object-contain rounded-2xl drop-shadow-[0_6px_16px_rgba(96,165,250,0.45)]"
         />
@@ -1167,15 +1228,16 @@ const GhostButsuminArt = ({ customImageUrl = '', size = 124, animate = true, tap
     ? getTapMotionClass(tapBurstKey)
     : 'butsumin-idle';
 
-  if (customImageUrl) {
+  if (true) {
     return (
       <div
         key={tapBurstKey > 0 ? `ghost-tap-${tapBurstKey}` : 'ghost-steady'}
         style={{ width: size, height: size }}
         className={`relative flex items-center justify-center select-none will-change-transform ${motionClass}`}
       >
-        <img
-          src={customImageUrl}
+        <PublicAssetImage
+          customImageUrl={customImageUrl}
+          fallbackFile="images/ghost.png"
           alt="おばけぶつみん"
           className="w-full h-full object-contain rounded-2xl drop-shadow-[0_6px_18px_rgba(192,132,252,0.5)]"
         />
@@ -1276,8 +1338,9 @@ const SecretButsuminArt = ({
         style={{ width: size, height: size }}
         className={`relative flex items-center justify-center select-none will-change-transform ${motionClass}`}
       >
-        <img
-          src={secretChar.imageUrl}
+        <PublicAssetImage
+          customImageUrl={secretChar.imageUrl}
+          fallbackFile={`images/secret_${secretChar.id || 'default'}.png`}
           alt={secretChar.name || 'シークレット'}
           className="w-full h-full object-contain rounded-2xl drop-shadow-[0_6px_16px_rgba(251,191,36,0.45)]"
         />
@@ -1436,15 +1499,16 @@ const ButsuminArt = ({
     ? 'butsumin-hungry'
     : 'butsumin-idle';
 
-  if (customImageUrl) {
+  if (!locked) {
     return (
       <div
         key={tapBurstKey > 0 ? `tap-${tapBurstKey}` : 'steady'}
         style={{ width: size, height: size }}
         className={`relative flex items-center justify-center select-none will-change-transform ${motionClass}`}
       >
-        <img
-          src={customImageUrl}
+        <PublicAssetImage
+          customImageUrl={customImageUrl}
+          fallbackFile={`images/stage_${String(st).padStart(2, '0')}.png`}
           alt={`第${st}形態`}
           className="w-full h-full object-contain rounded-2xl drop-shadow-lg"
         />
