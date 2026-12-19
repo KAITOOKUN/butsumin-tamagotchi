@@ -3669,26 +3669,27 @@ function ButsuminStudyMain() {
   // 12-3. 生徒データ保存・更新（ローカル + Firestore 同時同期）
   // ==========================================
   const upsertStudent = useCallback((targetId, patch) => {
-    let updatedRecordForCloud = null;
+    const currentList = readStudentsFromLocal();
+    const idx = currentList.findIndex((s) => s && s.id === targetId);
+    const baseObj = idx >= 0 ? currentList[idx] : { id: targetId };
+    const mergedSanitized = sanitizeStudentRecord({
+      ...baseObj,
+      ...patch,
+      id: targetId,
+      updatedAt: Date.now()
+    });
+    if (!mergedSanitized) return;
+
     setAllStudents((prev) => {
-      const idx = prev.findIndex((s) => s && s.id === targetId);
-      const baseObj = idx >= 0 ? prev[idx] : { id: targetId };
-      const mergedSanitized = sanitizeStudentRecord({
-        ...baseObj,
-        ...patch,
-        id: targetId,
-        updatedAt: Date.now()
-      });
-      if (!mergedSanitized) return prev;
-      updatedRecordForCloud = mergedSanitized;
-      const nextList = idx >= 0 ? [...prev] : [...prev, mergedSanitized];
-      if (idx >= 0) nextList[idx] = mergedSanitized;
+      const basePrev = Array.isArray(prev) && prev.length > 0 ? prev : currentList;
+      const pIdx = basePrev.findIndex((s) => s && s.id === targetId);
+      const nextList = pIdx >= 0 ? [...basePrev] : [...basePrev, mergedSanitized];
+      if (pIdx >= 0) nextList[pIdx] = mergedSanitized;
       writeStudentsToLocal(nextList);
       return nextList;
     });
-    if (updatedRecordForCloud) {
-      syncStudentRecordToFirestore(updatedRecordForCloud);
-    }
+
+    syncStudentRecordToFirestore(mergedSanitized);
   }, []);
 
   const openQuickGoalEditor = () => {
