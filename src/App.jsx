@@ -1333,12 +1333,6 @@ const StudyRecordChart = ({ dailyMinutesMap = {}, dailyStreakGoalMins = 120 }) =
             {chartData.map((item, idx) => {
               const heightPct = maxVal > 0 ? (item.value / maxVal) * 100 : 0;
               const isSelected = selectedBarIndex === idx;
-              const bgBandClass =
-                isDenseDaily && item.dayType === 'sun-hol'
-                  ? 'bg-rose-500/15 rounded-sm'
-                  : isDenseDaily && item.dayType === 'sat'
-                  ? 'bg-sky-500/15 rounded-sm'
-                  : '';
               const showLabel = isDenseDaily
                 ? chartData.length <= 21
                   ? idx % 3 === 0 || idx === chartData.length - 1
@@ -1354,7 +1348,7 @@ const StudyRecordChart = ({ dailyMinutesMap = {}, dailyStreakGoalMins = 120 }) =
                   key={item.key}
                   type="button"
                   onClick={() => setSelectedBarIndex(isSelected ? null : idx)}
-                  className={`relative z-10 flex-1 min-w-0 h-full flex flex-col items-center justify-end focus:outline-none ${bgBandClass}`}
+                  className="relative z-10 flex-1 min-w-0 h-full flex flex-col items-center justify-end focus:outline-none"
                 >
                   <div className="w-full flex-1 flex items-end justify-center pb-1 px-[1px]">
                     <div
