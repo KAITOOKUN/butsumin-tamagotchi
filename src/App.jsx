@@ -254,6 +254,20 @@ const TAP_SPEECH_POOL = [
   'いつも応援してるよ！ファイト！'
 ];
 
+const DEFAULT_EGG_CEREMONY_TEXT = {
+  step1Badge: '星屑の呼び声',
+  step1Title: '遥かな宇宙の彼方から\nひとつの卵が舞い降りた……',
+  step1Body: '{studentName} の学ぶ意志に呼応して、知識の結晶を秘めた神秘の卵が現れました。',
+  step2Badge: '鼓動と共鳴',
+  step2Title: 'ドクン…… ドクン……！\n卵が温かな光を放ち始めた！',
+  step2Body: 'きみが名付けた「{partnerName}」という名前に反応し、強い絆の鼓動を刻んでいます……！',
+  step3Badge: 'パートナーの卵を受け取りました！',
+  step3Title: '「{partnerName}」が仲間になった！',
+  step3Body: '日々の自習時間を重ねてレベルを上げると、やがて殻を破り、全30形態の未知の姿へと進化していきます。',
+  step3BonusText: 'スタートお祝い「ぶつみんコイン 5枚」を受け取りました！',
+  step3ButtonText: '{partnerName} と学習を始める！'
+};
+
 // 全30形態マスタ（Lv.1〜Lv.100）
 const DEFAULT_EVOLUTION_STAGES = (() => {
   const specs = [
@@ -582,6 +596,11 @@ const sanitizeAppConfig = (raw = {}) => ({
   secretCharacters: Array.isArray(raw.secretCharacters) ? raw.secretCharacters : DEFAULT_SECRET_CHARACTERS,
   conditionOverrides: { ...DEFAULT_CONDITION_OVERRIDES, ...(raw.conditionOverrides || {}) },
   encouragements: Array.isArray(raw.encouragements) && raw.encouragements.length > 0 ? raw.encouragements : DEFAULT_ENCOURAGEMENT_MESSAGES,
+  tapSpeeches:
+    Array.isArray(raw.tapSpeeches) && raw.tapSpeeches.filter((s) => String(s || '').trim()).length > 0
+      ? raw.tapSpeeches.map((s) => String(s).trim()).filter(Boolean)
+      : [...TAP_SPEECH_POOL],
+  eggCeremonyText: { ...DEFAULT_EGG_CEREMONY_TEXT, ...(raw.eggCeremonyText || {}) },
   announcements: Array.isArray(raw.announcements) ? raw.announcements : [],
   bonusTime: raw.bonusTime || { isActive: false, multiplier: 2, startTimeMs: 0, endTimeMs: 0, durationMinutes: 60 },
   stageOverrides: raw.stageOverrides && typeof raw.stageOverrides === 'object' ? raw.stageOverrides : {}
@@ -1978,8 +1997,20 @@ const EconomyRulesModal = ({ isOpen, onClose, economyConfig, activeBonusMultipli
 // ==========================================
 // 9. 初回登録時の「神秘の卵 授与セレモニー」モーダル
 // ==========================================
-const EggCeremonyModal = ({ studentName, partnerName, eggStageName, customEggImageUrl, onComplete }) => {
+const EggCeremonyModal = ({
+  studentName,
+  partnerName,
+  eggStageName,
+  customEggImageUrl,
+  ceremonyText,
+  onComplete
+}) => {
   const [step, setStep] = useState(1);
+  const t = { ...DEFAULT_EGG_CEREMONY_TEXT, ...(ceremonyText || {}) };
+  const formatText = (str) =>
+    String(str || '')
+      .replace(/\{studentName\}/g, studentName || '')
+      .replace(/\{partnerName\}/g, partnerName || '');
 
   const handleAdvanceOrFinish = () => {
     if (step === 1) setStep(2);
@@ -2013,7 +2044,11 @@ const EggCeremonyModal = ({ studentName, partnerName, eggStageName, customEggIma
         <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-blue-500/20 border border-cyan-400/40 text-cyan-200 text-xs font-extrabold">
           <Sparkles className="w-3.5 h-3.5 text-lime-400" />
           <span>
-            {step === 1 ? '星屑の呼び声' : step === 2 ? '鼓動と共鳴' : 'パートナーの卵を受け取りました！'}
+            {step === 1
+              ? formatText(t.step1Badge)
+              : step === 2
+              ? formatText(t.step2Badge)
+              : formatText(t.step3Badge)}
           </span>
         </div>
 
@@ -2034,22 +2069,22 @@ const EggCeremonyModal = ({ studentName, partnerName, eggStageName, customEggIma
 
         {step === 1 && (
           <div className="space-y-2 min-h-[100px] flex flex-col justify-center">
-            <h3 className="text-lg font-black text-white leading-snug">
-              遥かな宇宙の彼方から<br />ひとつの卵が舞い降りた……
+            <h3 className="text-lg font-black text-white leading-snug whitespace-pre-line">
+              {formatText(t.step1Title)}
             </h3>
-            <p className="text-xs text-slate-300 leading-relaxed">
-              <strong className="text-cyan-300">{studentName}</strong> の学ぶ意志に呼応して、知識の結晶を秘めた神秘の卵が現れました。
+            <p className="text-xs text-slate-300 leading-relaxed whitespace-pre-line">
+              {formatText(t.step1Body)}
             </p>
           </div>
         )}
 
         {step === 2 && (
           <div className="space-y-2 min-h-[100px] flex flex-col justify-center">
-            <h3 className="text-lg font-black text-cyan-200 leading-snug animate-pulse">
-              ドクン…… ドクン……！<br />卵が温かな光を放ち始めた！
+            <h3 className="text-lg font-black text-cyan-200 leading-snug animate-pulse whitespace-pre-line">
+              {formatText(t.step2Title)}
             </h3>
-            <p className="text-xs text-slate-200 leading-relaxed">
-              きみが名付けた「<strong className="text-lime-400 text-sm">{partnerName}</strong>」という名前に反応し、強い絆の鼓動を刻んでいます……！
+            <p className="text-xs text-slate-200 leading-relaxed whitespace-pre-line">
+              {formatText(t.step2Body)}
             </p>
           </div>
         )}
@@ -2058,15 +2093,17 @@ const EggCeremonyModal = ({ studentName, partnerName, eggStageName, customEggIma
           <div className="space-y-2.5 min-h-[100px] flex flex-col justify-center">
             <div className="space-y-0.5">
               <p className="text-[11px] font-extrabold text-lime-400">Lv.1 • {eggStageName}</p>
-              <h3 className="text-xl font-black text-white">「{partnerName}」が仲間になった！</h3>
+              <h3 className="text-xl font-black text-white whitespace-pre-line">
+                {formatText(t.step3Title)}
+              </h3>
             </div>
             <div className="bg-slate-950/85 border border-lime-400/35 rounded-2xl p-3 text-left space-y-1">
-              <p className="text-xs text-slate-100 leading-relaxed">
-                日々の自習時間を重ねてレベルを上げると、やがて殻を破り、全30形態の未知の姿へと進化していきます。
+              <p className="text-xs text-slate-100 leading-relaxed whitespace-pre-line">
+                {formatText(t.step3Body)}
               </p>
               <p className="text-[11px] font-bold text-amber-300 flex items-center gap-1 pt-0.5">
                 <Coins className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                <span>スタートお祝い「ぶつみんコイン 5枚」を受け取りました！</span>
+                <span>{formatText(t.step3BonusText)}</span>
               </p>
             </div>
           </div>
@@ -2084,7 +2121,7 @@ const EggCeremonyModal = ({ studentName, partnerName, eggStageName, customEggIma
           {step === 3 ? (
             <>
               <Sparkles className="w-4 h-4" />
-              <span>{partnerName} と学習を始める！</span>
+              <span>{formatText(t.step3ButtonText)}</span>
             </>
           ) : (
             <>
@@ -3431,9 +3468,13 @@ function ButsuminStudyMain() {
       setHomeSpeechBubble('あわわ…「お掃除」ボタンを押してキレイにしてほしいな！');
       return;
     }
-    const randomLine = TAP_SPEECH_POOL[Math.floor(Math.random() * TAP_SPEECH_POOL.length)];
+    const pool =
+      Array.isArray(appConfig.tapSpeeches) && appConfig.tapSpeeches.length > 0
+        ? appConfig.tapSpeeches
+        : TAP_SPEECH_POOL;
+    const randomLine = pool[Math.floor(Math.random() * pool.length)];
     setHomeSpeechBubble(randomLine);
-  }, [careStatus]);
+  }, [careStatus, appConfig.tapSpeeches]);
 
   useEffect(() => {
     if (tapBurstKey === 0) return;
@@ -4477,69 +4518,87 @@ function ButsuminStudyMain() {
     showToast('メッセージを削除しました', 'info');
   };
 
-  // ==========================================
-  // 15. 初回登録・引き継ぎコード連携（Firestore対応）・プロフィール更新
-  // ==========================================
+  const handleAddTapSpeech = () => {
+    const current = Array.isArray(appConfig.tapSpeeches) ? appConfig.tapSpeeches : [...TAP_SPEECH_POOL];
+    persistAppConfig({ ...appConfig, tapSpeeches: [...current, '今日もいいペースだね！'] });
+    showToast('タップ時のセリフを追加しました', 'success');
+  };
+
+  const handleUpdateTapSpeech = (idx, value) => {
+    const current = Array.isArray(appConfig.tapSpeeches) ? [...appConfig.tapSpeeches] : [...TAP_SPEECH_POOL];
+    current[idx] = value;
+    persistAppConfig({ ...appConfig, tapSpeeches: current });
+  };
+
+  const handleDeleteTapSpeech = (idx) => {
+    const current = Array.isArray(appConfig.tapSpeeches) ? appConfig.tapSpeeches : [...TAP_SPEECH_POOL];
+    if (current.length <= 1) {
+      showToast('タップ時のセリフは最低1つ必要です', 'error');
+      return;
+    }
+    persistAppConfig({ ...appConfig, tapSpeeches: current.filter((_, i) => i !== idx) });
+    showToast('タップ時のセリフを削除しました', 'info');
+  };
+
+  const handleUpdateEggCeremonyText = (field, value) => {
+    const current = { ...DEFAULT_EGG_CEREMONY_TEXT, ...(appConfig.eggCeremonyText || {}) };
+    persistAppConfig({ ...appConfig, eggCeremonyText: { ...current, [field]: value } });
+  };
+
+  const handleResetEggCeremonyText = () => {
+    persistAppConfig({ ...appConfig, eggCeremonyText: { ...DEFAULT_EGG_CEREMONY_TEXT } });
+    showToast('卵受け取り演出の文章を初期値に戻しました', 'info');
+  };
+
   const handleRegister = (e) => {
     e.preventDefault();
-    const numTrimmed = String(regNumber).trim();
-    const fullTrimmed = regFullName.trim();
-    const nickTrimmed = regNickname.trim();
-
-    if (!numTrimmed || !fullTrimmed || !nickTrimmed) {
-      showToast('必須項目を入力してください', 'error');
+    const cleanFullName = regFullName.trim();
+    const cleanNickname = regNickname.trim();
+    if (!cleanFullName || !cleanNickname) {
+      showToast('本名とぶつみんの名前を入力してください', 'error');
       return;
     }
 
-    const weekdayTotalMins =
-      Math.max(0, parseInt(regBaseWeekdayHours, 10) || 0) * 60 + Math.max(0, parseInt(regBaseWeekdayMins, 10) || 0);
-    const holidayTotalMins =
-      Math.max(0, parseInt(regBaseHolidayHours, 10) || 0) * 60 + Math.max(0, parseInt(regBaseHolidayMins, 10) || 0);
+    const baseWeekdayMinutes =
+      (parseInt(regBaseWeekdayHours, 10) || 0) * 60 + (parseInt(regBaseWeekdayMins, 10) || 0);
+    const baseHolidayMinutes =
+      (parseInt(regBaseHolidayHours, 10) || 0) * 60 + (parseInt(regBaseHolidayMins, 10) || 0);
 
-    const newStudentId = `st_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-    const newTransferCode = generateUniqueTransferCode(allStudents);
-    const defaultGoalMins = normalizeGoalHoursMinutes(
-      weekdayTotalMins > 0 ? weekdayTotalMins : appConfig.economy.dailyStreakGoalMinutes,
-      appConfig.economy.dailyStreakGoalMinutes
-    );
+    const newId = `st_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const newCode = generateUniqueTransferCode(allStudents);
+    const nowTs = Date.now();
+    const todayKey = getDateKey(0);
 
-    writeActiveStudentId(newStudentId);
-    setActiveStudentId(newStudentId);
-
-    setEggCeremonyData({ studentName: fullTrimmed, partnerName: nickTrimmed });
-
-    upsertStudent(newStudentId, {
-      transferCode: newTransferCode,
-      grade: regGrade,
+    upsertStudent(newId, {
+      registeredAt: nowTs,
+      transferCode: newCode,
+      grade: normalizeGrade(regGrade),
       classNum: regClassNum,
-      studentNumber: numTrimmed,
-      fullName: fullTrimmed,
-      nickname: nickTrimmed,
+      studentNumber: String(regNumber || '1').trim() || '1',
+      fullName: cleanFullName,
+      nickname: cleanNickname,
       targetSchool: regTargetSchool.trim(),
       monthlyGoal: regMonthlyGoal.trim(),
-      baselineWeekdayMinutes: weekdayTotalMins,
-      baselineHolidayMinutes: holidayTotalMins,
-      customStreakGoalMinutes: defaultGoalMins,
-      registeredAt: Date.now(),
+      baselineWeekdayMinutes: baseWeekdayMinutes,
+      baselineHolidayMinutes: baseHolidayMinutes,
       totalPoints: 0,
       weeklyPoints: 0,
       monthlyPoints: 0,
       fiscalYearPoints: 0,
-      lastWeekKey: getWeekKey(),
-      lastMonthKey: getMonthKey(),
-      lastFiscalYearKey: getFiscalYearKey(),
+      lastWeekKey: currentWeekKey,
+      lastMonthKey: currentMonthKey,
+      lastFiscalYearKey: currentFiscalYearKey,
       coins: 5,
       totalCoinsEarned: 5,
       feedCount: 0,
       fullness: 70,
       totalMinutes: 0,
+      todayMinutes: 0,
+      lastStudyDate: todayKey,
+      poopCleanedDate: todayKey,
+      revivedDate: todayKey,
       streakDays: 0,
       longestStreakDays: 0,
-      lastStudyDate: '',
-      lastStreakAchievedDate: '',
-      poopCleanedDate: '',
-      revivedDate: '',
-      todayMinutes: 0,
       level: 1,
       highestLevel: 1,
       stageNumber: 1,
@@ -4549,6 +4608,13 @@ function ButsuminStudyMain() {
       equippedStageNumber: null,
       studyLogs: [],
       dailyMinutesMap: {}
+    });
+
+    writeActiveStudentId(newId);
+    setActiveStudentId(newId);
+    setEggCeremonyData({
+      studentName: cleanFullName,
+      partnerName: cleanNickname
     });
   };
 
@@ -8614,6 +8680,118 @@ function ButsuminStudyMain() {
           {/* ADMIN SUBTAB: 労い言葉 */}
           {adminSubTab === 'messages' && (
             <div className="space-y-3">
+              {/* はじめの卵受け取り演出の文章設定 */}
+              <div className="bg-slate-900 border border-cyan-400/40 rounded-3xl p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-black text-cyan-300">はじめの卵受け取り演出の文章</h3>
+                    <p className="text-[10px] text-slate-400 mt-0.5">
+                      {'{studentName}'} で本名、{'{partnerName}'} でぶつみん名が自動で入ります
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleResetEggCeremonyText}
+                    className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-[10px] shrink-0"
+                  >
+                    初期値に戻す
+                  </button>
+                </div>
+
+                {[
+                  { label: 'ステップ1（出会い）', badge: 'step1Badge', title: 'step1Title', body: 'step1Body' },
+                  { label: 'ステップ2（鼓動）', badge: 'step2Badge', title: 'step2Title', body: 'step2Body' },
+                  { label: 'ステップ3（誕生）', badge: 'step3Badge', title: 'step3Title', body: 'step3Body' }
+                ].map((s) => {
+                  const ecoText = { ...DEFAULT_EGG_CEREMONY_TEXT, ...(appConfig.eggCeremonyText || {}) };
+                  return (
+                    <div key={s.badge} className="bg-slate-950/80 border border-slate-800 rounded-2xl p-3 space-y-1.5">
+                      <p className="text-[10px] font-black text-lime-300">{s.label}</p>
+                      <input
+                        type="text"
+                        value={ecoText[s.badge]}
+                        onChange={(e) => handleUpdateEggCeremonyText(s.badge, e.target.value)}
+                        placeholder="バッジ文言"
+                        className="w-full px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-[11px] font-bold text-cyan-200"
+                      />
+                      <textarea
+                        rows={2}
+                        value={ecoText[s.title]}
+                        onChange={(e) => handleUpdateEggCeremonyText(s.title, e.target.value)}
+                        placeholder="見出し"
+                        className="w-full px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs font-extrabold text-white resize-none"
+                      />
+                      <textarea
+                        rows={2}
+                        value={ecoText[s.body]}
+                        onChange={(e) => handleUpdateEggCeremonyText(s.body, e.target.value)}
+                        placeholder="本文"
+                        className="w-full px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 resize-none"
+                      />
+                    </div>
+                  );
+                })}
+                <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-3 space-y-1.5">
+                  <p className="text-[10px] font-black text-amber-300">ステップ3 お祝い＆ボタン文言</p>
+                  <input
+                    type="text"
+                    value={{ ...DEFAULT_EGG_CEREMONY_TEXT, ...(appConfig.eggCeremonyText || {}) }.step3BonusText}
+                    onChange={(e) => handleUpdateEggCeremonyText('step3BonusText', e.target.value)}
+                    placeholder="お祝いメッセージ"
+                    className="w-full px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-[11px] font-bold text-amber-200"
+                  />
+                  <input
+                    type="text"
+                    value={{ ...DEFAULT_EGG_CEREMONY_TEXT, ...(appConfig.eggCeremonyText || {}) }.step3ButtonText}
+                    onChange={(e) => handleUpdateEggCeremonyText('step3ButtonText', e.target.value)}
+                    placeholder="ボタン文言"
+                    className="w-full px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-[11px] font-bold text-lime-200"
+                  />
+                </div>
+              </div>
+
+              {/* タップ時の吹き出しセリフ設定 */}
+              <div className="bg-slate-900 border border-lime-400/40 rounded-3xl p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-black text-lime-300">タイマー画面・タップ時の吹き出しセリフ</h3>
+                    <p className="text-[10px] text-slate-400 mt-0.5">
+                      生徒がぶつみんをタップしたときにランダムで表示されます
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleAddTapSpeech}
+                    className="px-2.5 py-1.5 rounded-xl bg-lime-400 text-slate-950 font-extrabold text-[10px] flex items-center gap-1 shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>追加</span>
+                  </button>
+                </div>
+                <div className="space-y-2">
+                  {(Array.isArray(appConfig.tapSpeeches) ? appConfig.tapSpeeches : TAP_SPEECH_POOL).map((line, idx) => (
+                    <div key={idx} className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={line}
+                        onChange={(e) => handleUpdateTapSpeech(idx, e.target.value)}
+                        maxLength={60}
+                        placeholder="例：今日も一緒にがんばろうね！ぴょん！"
+                        className="flex-1 px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteTapSpeech(idx)}
+                        className="p-2 rounded-xl bg-slate-800 hover:bg-rose-950 text-rose-400 shrink-0"
+                        title="削除"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
               <button
                 type="button"
                 onClick={handleAddEncouragement}
@@ -8942,6 +9120,7 @@ function ButsuminStudyMain() {
           partnerName={eggCeremonyData.partnerName}
           eggStageName={resolvedStages[0].name}
           customEggImageUrl={resolvedStages[0].customImageUrl || null}
+          ceremonyText={appConfig.eggCeremonyText}
           onComplete={() => {
             const partner = eggCeremonyData.partnerName;
             setEggCeremonyData(null);
