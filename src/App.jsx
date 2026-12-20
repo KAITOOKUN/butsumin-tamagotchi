@@ -189,21 +189,7 @@ const DEFAULT_SHOP_FOODS = [
   }
 ];
 
-const DEFAULT_SECRET_CHARACTERS = [
-  {
-    id: 'sec_golden_einstein',
-    name: '黄金のアインシュタインぶつみん',
-    eventTitle: '特別イベント限定パートナー',
-    hint: 'イベント参加や面談で先生（管理者）に合言葉を聞いてみよう！（例：BUTSUMIN2026）',
-    passcode: 'BUTSUMIN2026',
-    bonusCoins: 10,
-    unlockMessage: '時空を超えて黄金の天才ぶつみんが降臨した！一緒に相対性理論の彼方まで学び抜こう！',
-    desc: '特別なイベントの合言葉を知っている者だけが召喚できる伝説のEXパートナー。',
-    imageUrl: '',
-    isActive: true,
-    accentColor: '#fbbf24'
-  }
-];
+const DEFAULT_SECRET_CHARACTERS = [];
 
 const DEFAULT_CONDITION_OVERRIDES = {
   poopImageUrl: '',
@@ -756,6 +742,59 @@ const FoodItemArt = ({ food, size = 44 }) => {
       className="object-contain rounded-lg select-none"
       onError={() => setImgError(true)}
     />
+  );
+};
+
+const SecretButsuminArt = ({ secretChar, size = 82, locked = false, animate = true }) => {
+  const [imgError, setImgError] = useState(false);
+  const src = secretChar?.imageUrl || '';
+  useEffect(() => {
+    setImgError(false);
+  }, [src]);
+
+  if (locked) {
+    return (
+      <div
+        style={{ width: size, height: size }}
+        className="rounded-2xl bg-slate-950/90 border-2 border-amber-500/30 flex items-center justify-center text-amber-400/50 font-black text-2xl select-none shrink-0"
+      >
+        ?
+      </div>
+    );
+  }
+
+  const animClass = animate ? 'butsumin-idle' : '';
+
+  if (!src || imgError) {
+    return (
+      <div
+        style={{ width: size, height: size }}
+        className={`rounded-2xl bg-gradient-to-br from-amber-500/20 via-slate-900 to-slate-950 border-2 border-amber-400/60 flex items-center justify-center select-none shrink-0 ${animClass}`}
+      >
+        <Crown
+          style={{
+            width: Math.round(size * 0.46),
+            height: Math.round(size * 0.46),
+            color: secretChar?.accentColor || '#fbbf24'
+          }}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={`flex items-center justify-center shrink-0 ${animClass}`}
+      style={{ width: size, height: size }}
+    >
+      <img
+        src={src}
+        alt={secretChar?.name || 'シークレットぶつみん'}
+        style={{ width: size, height: size }}
+        className="object-contain select-none"
+        onError={() => setImgError(true)}
+      />
+    </div>
   );
 };
 
