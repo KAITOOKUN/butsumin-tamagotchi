@@ -3396,6 +3396,26 @@ function ButsuminStudyMain() {
 
   // ナビゲーションタブ ('timer' | 'history' | 'dex' | 'ranking' | 'admin')
   const [activeTab, setActiveTab] = useState('timer');
+  const [isSignageMode, setIsSignageMode] = useState(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('mode') === 'signage';
+    } catch {
+      return false;
+    }
+  });
+  const [signageAutoRotate, setSignageAutoRotate] = useState(true);
+
+  useEffect(() => {
+    if (!isSignageMode || !signageAutoRotate) return;
+    const periods = ['weekly', 'monthly', 'fiscalYear', 'total'];
+    const id = setInterval(() => {
+      setRankingPeriod((prev) => {
+        const idx = periods.indexOf(prev);
+        return periods[(idx + 1) % periods.length];
+      });
+    }, 15000);
+    return () => clearInterval(id);
+  }, [isSignageMode, signageAutoRotate]);
 
   // 図鑑サブタブ ('normal' | 'secret')
   const [dexSubTab, setDexSubTab] = useState('normal');
@@ -3655,6 +3675,8 @@ function ButsuminStudyMain() {
   const [adminPasswordInput, setAdminPasswordInput] = useState('');
   const [adminLoginError, setAdminLoginError] = useState('');
   const [adminSearchQuery, setAdminSearchQuery] = useState('');
+  const [adminGradeFilter, setAdminGradeFilter] = useState('all');
+  const [adminClassFilter, setAdminClassFilter] = useState('all');
   const [adminSortBy, setAdminSortBy] = useState('class');
   const [uploadingStageNum, setUploadingStageNum] = useState(null);
   const [uploadingFoodId, setUploadingFoodId] = useState(null);
@@ -5594,6 +5616,8 @@ function ButsuminStudyMain() {
   const filteredAdminStudents = useMemo(() => {
     const q = adminSearchQuery.trim().toLowerCase();
     const list = allStudents.filter((st) => {
+      if (adminGradeFilter !== 'all' && st.grade !== adminGradeFilter) return false;
+      if (adminClassFilter !== 'all' && st.classNum !== adminClassFilter) return false;
       if (!q) return true;
       const hay = `${st.transferCode || ''} ${st.grade} ${st.classNum} ${st.studentNumber}番 ${st.fullName} ${st.nickname} ${st.targetSchool || ''} ${st.monthlyGoal || ''}`.toLowerCase();
       return hay.includes(q);
@@ -5612,11 +5636,167 @@ function ButsuminStudyMain() {
       if (cDiff !== 0) return cDiff;
       return (parseInt(a.studentNumber, 10) || 0) - (parseInt(b.studentNumber, 10) || 0);
     });
-  }, [allStudents, adminSearchQuery, adminSortBy, currentFiscalYearKey]);
-
-  // ==========================================
+  }, [allStudents, adminSearchQuery, adminGradeFilter, adminClassFilter, adminSortBy, currentFiscalYearKey]);
   // 20. 初回オンボーディング画面
   // ==========================================
+  if (isSignageMode) {
+    return (
+      <div className="min-h-dvh w-full bg-slate-950 text-slate-100 p-4 sm:p-6 flex flex-col gap-4">
+        <header className="flex flex-wrap items-center justify-between gap-3 bg-slate-900/90 border border-blue-500/30 rounded-3xl px-5 py-3 shadow-xl">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-800 flex items-center justify-center border border-blue-400/30">
+              <Trophy className="w-5 h-5 text-amber-400" />
+            </div>
+            <div>
+              <h1 className="text-lg sm:text-2xl font-black tracking-tight text-white">
+                ぶつみんたまごっち <span className="text-lime-400">ランキング</span>
+              </h1>
+              <p className="text-xs text-cyan-300 font-bold">
+                {rankingPeriod === 'weekly'
+                  ? '週間ランキング（今週）'
+                  : rankingPeriod === 'monthly'
+                  ? `月間ランキング（${new Date().getMonth() + 1}月）`
+                  : rankingPeriod === 'fiscalYear'
+                  ? `年度ランキング（${currentFiscalYear}年度）`
+                  : '総合ランキング（全期間）'}
+                {' '}• {rankingGradeFilter === 'all' ? '全学年' : rankingGradeFilter}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex items-center gap-1 bg-slate-950 p-1 rounded-2xl border border-slate-800 text-xs font-extrabold">
+              {[
+                { id: 'all', label: '全学年' },
+                { id: '高1', label: '高1' },
+                { id: '高2', label: '高2' },
+                { id: '高3', label: '高3' }
+              ].map((g) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  onClick={() => setRankingGradeFilter(g.id)}
+                  className={`px-3 py-1.5 rounded-xl transition ${
+                    rankingGradeFilter === g.id ? 'bg-lime-400 text-slate-950 shadow' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {g.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-1 bg-slate-950 p-1 rounded-2xl border border-slate-800 text-xs font-extrabold">
+              {[
+                { id: 'weekly', label: '週間' },
+                { id: 'monthly', label: '月間' },
+                { id: 'fiscalYear', label: '年度' },
+                { id: 'total', label: '総合' }
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setRankingPeriod(t.id)}
+                  className={`px-3 py-1.5 rounded-xl transition ${
+                    rankingPeriod === t.id ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => setSignageAutoRotate((prev) => !prev)}
+              className={`px-3 py-2 rounded-2xl text-xs font-black border transition ${
+                signageAutoRotate
+                  ? 'bg-lime-400/20 border-lime-400/50 text-lime-300'
+                  : 'bg-slate-900 border-slate-700 text-slate-400'
+              }`}
+            >
+              自動切替 {signageAutoRotate ? 'ON' : 'OFF'}
+            </button>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => setIsSignageMode(false)}
+                className="px-3 py-2 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 flex items-center gap-1"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>戻る</span>
+              </button>
+            )}
+          </div>
+        </header>
+
+        <div className="flex-1 bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-2xl">
+          {rankingList.length === 0 ? (
+            <div className="p-12 text-center text-sm text-slate-400">該当するデータがありません</div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 divide-y divide-slate-800/80 md:divide-y-0">
+              {[rankingList.slice(0, 10), rankingList.slice(10, 20)].map((columnList, colIdx) => (
+                <div
+                  key={colIdx}
+                  className={`divide-y divide-slate-800/80 ${colIdx === 0 ? 'md:border-r md:border-slate-800/80' : ''}`}
+                >
+                  {columnList.map((student, rowIdx) => {
+                    const rank = colIdx * 10 + rowIdx + 1;
+                    const { stProg, stCare, stEquippedSecret, stDisplayStage } = student;
+                    return (
+                      <div
+                        key={student.id}
+                        className={`px-4 py-2.5 flex items-center gap-3 ${
+                          rank === 1 ? 'bg-amber-950/25' : rank === 2 ? 'bg-slate-800/35' : rank === 3 ? 'bg-orange-950/20' : ''
+                        }`}
+                      >
+                        <div
+                          className={`w-9 h-9 rounded-full flex items-center justify-center text-sm font-black shrink-0 ${
+                            rank === 1
+                              ? 'bg-amber-400 text-slate-950'
+                              : rank === 2
+                              ? 'bg-slate-300 text-slate-950'
+                              : rank === 3
+                              ? 'bg-amber-700 text-white'
+                              : 'bg-slate-800 text-slate-300'
+                          }`}
+                        >
+                          {rank}
+                        </div>
+                        <ButsuminArt
+                          stageNumber={stDisplayStage.stageNumber}
+                          size={44}
+                          animate={false}
+                          customImageUrl={stDisplayStage.customImageUrl || null}
+                          equippedSecret={stEquippedSecret}
+                          careCondition={stCare.condition}
+                          conditionOverrides={appConfig.conditionOverrides}
+                        />
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="px-2 py-0.5 rounded-md bg-slate-800 text-blue-300 text-[11px] font-bold shrink-0">
+                              {student.grade || '高1'}
+                            </span>
+                            <p className="text-base font-black text-white truncate">{student.nickname}</p>
+                          </div>
+                          <p className="text-[11px] text-slate-400 font-bold mt-0.5">
+                            Lv.{stProg.level} • 累計 {formatMinutes(student.totalMinutes || 0)}
+                          </p>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <p className="text-lg font-black text-lime-400">
+                            {formatPoints(student.displayPoints)} <span className="text-xs">pt</span>
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   if (!meRecord) {
     return (
       <div className="min-h-dvh w-full bg-slate-950 text-slate-100 flex flex-col justify-center p-2 sm:p-4 selection:bg-lime-400 selection:text-slate-950">
@@ -7534,7 +7714,6 @@ function ButsuminStudyMain() {
                 <Trophy className="w-4 h-4 text-amber-400" />
                 <span>ランキング一覧</span>
               </h3>
-              <span className="text-[11px] text-slate-400">学年・ぶつみん名のみ公開</span>
             </div>
 
             {rankingList.length === 0 ? (
@@ -8107,6 +8286,14 @@ function ButsuminStudyMain() {
                   <span>CSV出力 (Excel)</span>
                 </button>
               </div>
+              <button
+                type="button"
+                onClick={() => setIsSignageMode(true)}
+                className="w-full py-3 px-3 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 hover:brightness-105 text-slate-950 font-black text-xs shadow-lg flex items-center justify-center gap-1.5 transition"
+              >
+                <Trophy className="w-4 h-4" />
+                <span>サイネージ表示（ランキングのみ全画面）</span>
+              </button>
 
               <div className="bg-slate-900 border border-slate-800 rounded-3xl p-3.5 space-y-2.5">
                 <div className="relative">
@@ -8118,6 +8305,46 @@ function ButsuminStudyMain() {
                     placeholder="引き継ぎコード・学年・本名・ぶつみん名で検索..."
                     className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500"
                   />
+                </div>
+                <div className="flex items-center gap-2 text-[11px]">
+                  <div className="flex items-center gap-1.5 flex-1 min-w-0">
+                    <span className="text-slate-400 font-bold shrink-0">学年:</span>
+                    <select
+                      value={adminGradeFilter}
+                      onChange={(e) => setAdminGradeFilter(e.target.value)}
+                      className="flex-1 min-w-0 px-2 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white"
+                    >
+                      <option value="all">全学年</option>
+                      {GRADE_OPTIONS.map((g) => (
+                        <option key={g} value={g}>{g}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="flex items-center gap-1.5 flex-1 min-w-0">
+                    <span className="text-slate-400 font-bold shrink-0">組:</span>
+                    <select
+                      value={adminClassFilter}
+                      onChange={(e) => setAdminClassFilter(e.target.value)}
+                      className="flex-1 min-w-0 px-2 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white"
+                    >
+                      <option value="all">全組</option>
+                      {[...Array(10)].map((_, i) => (
+                        <option key={i + 1} value={`${i + 1}組`}>{i + 1}組</option>
+                      ))}
+                    </select>
+                  </div>
+                  {(adminGradeFilter !== 'all' || adminClassFilter !== 'all') && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAdminGradeFilter('all');
+                        setAdminClassFilter('all');
+                      }}
+                      className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-bold text-slate-300 shrink-0"
+                    >
+                      解除
+                    </button>
+                  )}
                 </div>
                 <div className="flex items-center justify-between gap-2 text-[11px] flex-wrap">
                   <span className="text-slate-400 font-bold">並び替え:</span>
