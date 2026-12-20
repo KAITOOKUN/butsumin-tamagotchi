@@ -763,6 +763,7 @@ const ButsuminArt = ({
   stageNumber = 1,
   size = 120,
   locked = false,
+  animate = true,
   isStudying = false,
   isHungry = false,
   tapBurstKey = 0,
@@ -781,14 +782,15 @@ const ButsuminArt = ({
       </div>
     );
   }
-  const animClass =
-    tapBurstKey > 0
-      ? 'butsumin-tap-a'
-      : isStudying
-      ? 'butsumin-study'
-      : isHungry
-      ? 'butsumin-hungry'
-      : 'butsumin-idle';
+  const animClass = !animate
+    ? ''
+    : tapBurstKey > 0
+    ? 'butsumin-tap-a'
+    : isStudying
+    ? 'butsumin-study'
+    : isHungry
+    ? 'butsumin-hungry'
+    : 'butsumin-idle';
 
   if (careCondition === 'ghost') {
     return (
