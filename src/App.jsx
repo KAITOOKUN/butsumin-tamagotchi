@@ -481,6 +481,25 @@ const getStreakTierBonusCoinsWithConfig = (streakDays, eco = DEFAULT_ECONOMY_CON
   if (streakDays >= sb.tier1MinDays) return sb.tier1Coins;
   return 0;
 };
+// 1時間単位の目標難易度＆連続達成日数に応じたコイン計算（2時間＝2コイン基準・5時間まで難易度増量、5時間以上は増やさない）
+const calcScaledStreakCoins = (goalMinutes, streakDays, eco = DEFAULT_ECONOMY_CONFIG) => {
+  const baseGoal = Math.max(60, Number(eco?.dailyStreakGoalMinutes) || 120);
+  const rawHours = Math.max(1, Math.min(12, Math.round((Number(goalMinutes) || baseGoal) / 60)));
+  // 5時間（300分）までは難易度に応じて増量し、5時間以上は増やさない
+  const effectiveHours = Math.min(5, rawHours);
+  const difficultyMultiplier = effectiveHours / (baseGoal / 60);
+  const extraDifficultyCoins = effectiveHours > 2 ? Math.floor(Math.pow(effectiveHours - 2, 1.35)) : 0;
+  const baseReward = 2 * difficultyMultiplier + extraDifficultyCoins;
+  const streakMultiplier = 1 + Math.max(0, (Number(streakDays) || 1) - 1) * 0.25;
+  const tierBonus = getStreakTierBonusCoinsWithConfig(streakDays, eco);
+  return Math.max(1, Math.round(baseReward * streakMultiplier + tierBonus));
+};
+
+const normalizeGoalHoursMinutes = (mins, fallbackMins = 120) => {
+  const raw = Number(mins);
+  const hours = raw > 0 ? Math.round(raw / 60) : Math.max(1, Math.round((Number(fallbackMins) || 120) / 60));
+  return Math.min(720, Math.max(60, hours * 60));
+};
 
 const generateEncouragementMessage = ({ customEncouragements = DEFAULT_ENCOURAGEMENT_MESSAGES }) => {
   const list = Array.isArray(customEncouragements) && customEncouragements.length > 0
@@ -1861,21 +1880,17 @@ const EconomyRulesModal = ({ isOpen, onClose, economyConfig, activeBonusMultipli
               <span>① 成長pt（EXP）：Lv.1〜Lv.100 & 全30形態進化</span>
             </p>
             <p className="text-slate-200 text-[11px]">
-              タイマー計測 <strong className="text-white">1分 ＝ {eco.pointsPerMinute} 成長pt</strong>（1分単位で即座に反映）。
-              {activeBonusMultiplier > 1 && (
-                <strong className="text-amber-300"> 今はボーナスタイム中でさらに {activeBonusMultiplier}倍！</strong>
-              )}
-              成長ptを貯めて <strong className="text-lime-300">Lv.1 〜 Lv.100</strong> までレベルアップすると、<strong className="text-cyan-300">全30形態</strong> の新しい姿へと進化します！開放済みの過去形態には図鑑からいつでも着せ替え可能です。
+              1日の連続達成目標を自分で変えられます。<strong>3時間・4時間と長い目標ほど増量</strong>し、さらに<strong>連続日数が増えるほど倍率アップ</strong>します。
             </p>
           </div>
 
           <div className="bg-slate-950/90 rounded-2xl p-3 border border-amber-500/30 space-y-1.5">
             <p className="font-extrabold text-amber-300 flex items-center gap-1.5 text-xs">
               <Coins className="w-4 h-4 text-amber-400 shrink-0" />
-              <span>② ぶつみんコイン：1日の合計時間達成</span>
+              <span>② ぶつみんコイン：1日の合計時間達成ボーナス</span>
             </p>
             <p className="text-slate-200 text-[11px]">
-              1日の累計自習時間に応じてコインを獲得！（1日最大 <strong className="text-amber-300">{maxDailyCoins}コイン</strong>）：
+              1日の合計学習時間が節目を超えると、その日に<strong className="text-white">追加コイン</strong>がもらえます（最大 <strong className="text-amber-300">+{maxDailyCoins}枚</strong>）。
             </p>
             <div className="flex flex-wrap gap-1.5 pt-0.5 text-[10px] font-extrabold">
               {firstMilestones.map((m) => (
@@ -1894,23 +1909,23 @@ const EconomyRulesModal = ({ isOpen, onClose, economyConfig, activeBonusMultipli
           <div className="bg-slate-950/90 rounded-2xl p-3 border border-orange-500/30 space-y-1.5">
             <p className="font-extrabold text-orange-400 flex items-center gap-1.5 text-xs">
               <Flame className="w-4 h-4 shrink-0" />
-              <span>③ 毎日継続（連続達成）ボーナスコイン</span>
+              <span>③ 毎日継続（連続達成）コイン：目標＆連続日数で増量</span>
             </p>
             <p className="text-slate-200 text-[11px]">
-              <strong className="text-white">1日{formatMinutes(eco.dailyStreakGoalMinutes)}（{eco.dailyStreakGoalMinutes}分）以上</strong>の学習を毎日続けると、連続日数に応じて毎日ボーナスコインを獲得！
+              1日の連続達成目標を自分で変えられます。<strong>3時間・4時間と長い目標ほど増量</strong>し、さらに<strong>連続日数が増えるほど倍率アップ</strong>します。
             </p>
             <div className="flex flex-wrap gap-1.5 pt-0.5 text-[10px] font-extrabold">
               <span className="px-2 py-1 rounded-lg bg-slate-900 border border-orange-400/30 text-orange-200">
-                {sb.tier1MinDays}〜{sb.tier2MinDays - 1}日: +{sb.tier1Coins}枚/日
+                {sb.tier1MinDays}〜{sb.tier2MinDays - 1}日連続: +{sb.tier1Coins}枚
               </span>
               <span className="px-2 py-1 rounded-lg bg-slate-900 border border-orange-400/30 text-orange-200">
-                {sb.tier2MinDays}〜{sb.tier3MinDays - 1}日: +{sb.tier2Coins}枚/日
+                {sb.tier2MinDays}〜{sb.tier3MinDays - 1}日連続: +{sb.tier2Coins}枚
               </span>
               <span className="px-2 py-1 rounded-lg bg-slate-900 border border-orange-400/30 text-orange-200">
-                {sb.tier3MinDays}〜{sb.tier4MinDays - 1}日: +{sb.tier3Coins}枚/日
+                {sb.tier3MinDays}〜{sb.tier4MinDays - 1}日連続: +{sb.tier3Coins}枚
               </span>
               <span className="px-2 py-1 rounded-lg bg-slate-900 border border-orange-400/30 text-orange-200">
-                {sb.tier4MinDays}日以上: +{sb.tier4Coins}枚/日
+                {sb.tier4MinDays}日以上連続: +{sb.tier4Coins}枚
               </span>
             </div>
           </div>
@@ -3370,6 +3385,8 @@ function ButsuminStudyMain() {
   const [tapBurstKey, setTapBurstKey] = useState(0);
   const [showEconomyRulesModal, setShowEconomyRulesModal] = useState(false);
   const [showAllStudyLogs, setShowAllStudyLogs] = useState(false);
+  const [showStreakGoalModal, setShowStreakGoalModal] = useState(false);
+  const [streakGoalInput, setStreakGoalInput] = useState('120');
   const [splitTargetLog, setSplitTargetLog] = useState(null);
   const [splitRows, setSplitRows] = useState([]);
   const [unclassifiedModalRange, setUnclassifiedModalRange] = useState(null);
@@ -4332,6 +4349,10 @@ function ButsuminStudyMain() {
 
     const newStudentId = `st_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const newTransferCode = generateUniqueTransferCode(allStudents);
+    const defaultGoalMins = normalizeGoalHoursMinutes(
+      weekdayTotalMins > 0 ? weekdayTotalMins : appConfig.economy.dailyStreakGoalMinutes,
+      appConfig.economy.dailyStreakGoalMinutes
+    );
 
     writeActiveStudentId(newStudentId);
     setActiveStudentId(newStudentId);
@@ -4349,6 +4370,7 @@ function ButsuminStudyMain() {
       monthlyGoal: regMonthlyGoal.trim(),
       baselineWeekdayMinutes: weekdayTotalMins,
       baselineHolidayMinutes: holidayTotalMins,
+      customStreakGoalMinutes: defaultGoalMins,
       registeredAt: Date.now(),
       totalPoints: 0,
       weeklyPoints: 0,
@@ -4551,7 +4573,8 @@ function ButsuminStudyMain() {
       }
 
       const eco = appConfig.economy;
-      const goalMins = eco.dailyStreakGoalMinutes;
+      const baseGoalMins = normalizeGoalHoursMinutes(eco.dailyStreakGoalMinutes, 120);
+      const goalMins = normalizeGoalHoursMinutes(meRecord.customStreakGoalMinutes || baseGoalMins, baseGoalMins);
       const ptsPerMin = eco.pointsPerMinute;
 
       const bt = appConfig.bonusTime;
@@ -4581,21 +4604,40 @@ function ButsuminStudyMain() {
 
       let streakBonusCoins = 0;
       let streakIncreased = false;
-      let newStreak = meRecord.streakDays || 0;
+      const currentPersonalStreak =
+        goalMins === baseGoalMins
+          ? meRecord.streakDays || 0
+          : (() => {
+              const map = meRecord.dailyMinutesMap || {};
+              let count = 0;
+              for (let offset = 0; offset < 365; offset++) {
+                const key = getDateKey(-offset);
+                const mins = Number(map[key]) || 0;
+                if (mins >= goalMins) {
+                  count += 1;
+                } else if (offset === 0) {
+                  continue;
+                } else {
+                  break;
+                }
+              }
+              return count;
+            })();
+      let newStreak = currentPersonalStreak;
       let nextStreakAchievedDate = meRecord.lastStreakAchievedDate || '';
 
       if (prevTodayMins < goalMins && newTodayMins >= goalMins) {
         streakIncreased = true;
         const prevAnchor = meRecord.lastStreakAchievedDate || (meRecord.streakDays > 0 ? meRecord.lastStudyDate : '');
         if (prevAnchor === yesterdayKey) {
-          newStreak = (meRecord.streakDays || 0) + 1;
-        } else if (prevAnchor === todayKey && (meRecord.streakDays || 0) > 0) {
-          newStreak = meRecord.streakDays;
+          newStreak = Math.max(1, currentPersonalStreak + 1);
+        } else if (prevAnchor === todayKey && currentPersonalStreak > 0) {
+          newStreak = currentPersonalStreak;
         } else {
           newStreak = 1;
         }
         nextStreakAchievedDate = todayKey;
-        streakBonusCoins = getStreakTierBonusCoinsWithConfig(newStreak, eco);
+        streakBonusCoins = calcScaledStreakCoins(goalMins, newStreak, eco);
       }
 
       const totalEarnedCoins = timeMilestoneCoins + streakBonusCoins;
@@ -4661,7 +4703,7 @@ function ButsuminStudyMain() {
         poopCleanedDate: todayKey,
         revivedDate: todayKey,
         lastStreakAchievedDate: nextStreakAchievedDate,
-        streakDays: newStreak,
+        streakDays: baseGoalMins === goalMins ? newStreak : meRecord.streakDays || 0,
         longestStreakDays: Math.max(meRecord.longestStreakDays || 0, newStreak),
         level: nextProg.level,
         highestLevel: newHighestLevel,
@@ -4714,7 +4756,16 @@ function ButsuminStudyMain() {
         hasPendingEvolution: evoTransitions.length > 0
       });
     },
-    [meRecord, appConfig, resolvedStages, stageMap, equippedSecretObj, selectedSubject, upsertStudent, showToast]
+    [
+      meRecord,
+      appConfig,
+      resolvedStages,
+      stageMap,
+      equippedSecretObj,
+      selectedSubject,
+      upsertStudent,
+      showToast
+    ]
   );
 
   const handleStopAndRecord = useCallback(
@@ -4825,7 +4876,7 @@ function ButsuminStudyMain() {
     let nextStreakAchievedDate = meRecord.lastStreakAchievedDate || '';
 
     if (prevTodayMins >= goalMins && newTodayMins < goalMins) {
-      streakDeductCoins = getStreakTierBonusCoinsWithConfig(newStreak, eco);
+      streakDeductCoins = calcScaledStreakCoins(goalMins, newStreak, eco);
       newStreak = Math.max(0, newStreak - 1);
       if (nextStreakAchievedDate === todayKey) {
         const hadAchievedYesterday =
@@ -5159,7 +5210,29 @@ function ButsuminStudyMain() {
   // ==========================================
   // 19. 画面表示用の算出プロパティ
   // ==========================================
-  const dailyStreakGoalMins = appConfig.economy.dailyStreakGoalMinutes;
+  const dailyStreakGoalMins = normalizeGoalHoursMinutes(appConfig.economy.dailyStreakGoalMinutes, 120);
+  const personalStreakGoalMins = useMemo(() => {
+    const val = Number(meRecord?.customStreakGoalMinutes);
+    return val > 0 ? normalizeGoalHoursMinutes(val, dailyStreakGoalMins) : dailyStreakGoalMins;
+  }, [meRecord?.customStreakGoalMinutes, dailyStreakGoalMins]);
+  const personalStreakDays = useMemo(() => {
+    if (!meRecord) return 0;
+    if (personalStreakGoalMins === dailyStreakGoalMins) return meRecord.streakDays || 0;
+    const map = meRecord.dailyMinutesMap || {};
+    let count = 0;
+    for (let offset = 0; offset < 365; offset++) {
+      const key = getDateKey(-offset);
+      const mins = Number(map[key]) || 0;
+      if (mins >= personalStreakGoalMins) {
+        count += 1;
+      } else if (offset === 0) {
+        continue;
+      } else {
+        break;
+      }
+    }
+    return count;
+  }, [meRecord, personalStreakGoalMins, dailyStreakGoalMins]);
   const totalPoints = meRecord ? meRecord.totalPoints || 0 : 0;
   const weeklyPoints = meRecord ? meRecord.weeklyPoints || 0 : 0;
   const monthlyPoints = meRecord ? meRecord.monthlyPoints || 0 : 0;
@@ -5188,8 +5261,12 @@ function ButsuminStudyMain() {
     return myUnlockedSecretIds.filter((id) => activeIds.has(id));
   }, [myUnlockedSecretIds, allSecretCharacters]);
 
-  const isDailyGoalAchieved = todayMinutes >= dailyStreakGoalMins;
-  const remainingToDailyStreakMins = Math.max(0, dailyStreakGoalMins - todayMinutes);
+  const isDailyGoalAchieved = todayMinutes >= personalStreakGoalMins;
+  const remainingToDailyStreakMins = Math.max(0, personalStreakGoalMins - todayMinutes);
+  const scaledStreakRewardPreview = useMemo(
+    () => calcScaledStreakCoins(personalStreakGoalMins, Math.max(1, personalStreakDays + (isDailyGoalAchieved ? 0 : 1)), appConfig.economy),
+    [personalStreakGoalMins, personalStreakDays, isDailyGoalAchieved, appConfig.economy]
+  );
   const isSleepWarningOver8h = elapsedSeconds >= SLEEP_CHECK_THRESHOLD_SECONDS;
   const minFoodCost = useMemo(() => {
     if (appConfig.shopFoods.length === 0) return 5;
@@ -5730,15 +5807,33 @@ function ButsuminStudyMain() {
 
           <div className="flex items-center gap-1.5 shrink-0">
             <span
-              title={cloudSyncStatus === 'synced' ? 'Firestore クラウド同期中' : 'ローカル保存中'}
-              className={`px-1.5 py-1 rounded-xl border text-[10px] font-bold flex items-center gap-1 ${
+              title={
                 cloudSyncStatus === 'synced'
-                  ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300'
-                  : 'bg-slate-900 border-slate-800 text-slate-400'
+                  ? 'クラウドに同期済です'
+                  : cloudSyncStatus === 'local'
+                  ? 'ローカル保存モードです'
+                  : 'クラウド接続中です'
+              }
+              aria-label={
+                cloudSyncStatus === 'synced'
+                  ? '同期済'
+                  : cloudSyncStatus === 'local'
+                  ? 'ローカル保存'
+                  : '接続中'
+              }
+              className={`w-7 h-7 rounded-xl border flex items-center justify-center ${
+                cloudSyncStatus === 'synced'
+                  ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
+                  : cloudSyncStatus === 'local'
+                  ? 'bg-slate-900 border-slate-700 text-slate-400'
+                  : 'bg-cyan-500/15 border-cyan-400/40 text-cyan-200'
               }`}
             >
-              {cloudSyncStatus === 'synced' ? <Cloud className="w-3 h-3" /> : <CloudOff className="w-3 h-3" />}
-              <span className="hidden sm:inline">{cloudSyncStatus === 'synced' ? '同期済' : 'ローカル'}</span>
+              {cloudSyncStatus === 'local' ? (
+                <CloudOff className="w-3.5 h-3.5 shrink-0" />
+              ) : (
+                <Cloud className="w-3.5 h-3.5 shrink-0" />
+              )}
             </span>
 
             <button
@@ -5746,14 +5841,13 @@ function ButsuminStudyMain() {
               onClick={() => setActiveTab(activeTab === 'manual' ? 'timer' : 'manual')}
               aria-label="説明書"
               title="全機能の説明書を開く"
-              className={`px-2 py-1 rounded-xl border text-[10px] font-extrabold flex items-center gap-1 transition ${
+              className={`w-7 h-7 rounded-xl border text-xs font-black flex items-center justify-center transition ${
                 activeTab === 'manual'
                   ? 'bg-cyan-400 text-slate-950 border-cyan-300 shadow'
                   : 'bg-slate-900 hover:bg-slate-800 border-cyan-500/35 text-cyan-200'
               }`}
             >
-              <HelpCircle className="w-3 h-3 shrink-0" />
-              <span>説明書</span>
+              <span>?</span>
             </button>
 
             {!isRunning && myOverallRank && (
@@ -5932,29 +6026,40 @@ function ButsuminStudyMain() {
               <div className="rounded-2xl bg-slate-900 border border-slate-800 px-3 py-2 flex flex-col justify-between">
                 <div className="flex items-center justify-between gap-1">
                   <span className="text-[11px] text-slate-400 font-bold flex items-center gap-1">
-                    <Flame className={`w-3.5 h-3.5 shrink-0 ${streakDays > 0 ? 'text-orange-400' : 'text-slate-500'}`} />
-                    <span>連続達成記録</span>
+                    <Flame className={`w-3.5 h-3.5 shrink-0 ${personalStreakDays > 0 ? 'text-orange-400' : 'text-slate-500'}`} />
+                    <span>連続{formatMinutes(personalStreakGoalMins)}達成</span>
                   </span>
-                  <span className="text-[11px] text-slate-400 font-bold">最長{longestStreakDays}日</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStreakGoalInput(String(personalStreakGoalMins));
+                      setShowStreakGoalModal(true);
+                    }}
+                    className="text-[10px] text-cyan-300 hover:text-cyan-200 font-bold underline"
+                  >
+                    目標変更
+                  </button>
                 </div>
 
                 <div className="flex items-baseline justify-between gap-1 mt-0.5">
-                  <span className={`text-base sm:text-lg font-black leading-tight ${streakDays > 0 ? 'text-orange-400' : 'text-slate-200'}`}>
-                    {streakDays}日<span className="text-xs font-extrabold ml-0.5">連続</span>
+                  <span className={`text-base sm:text-lg font-black leading-tight ${personalStreakDays > 0 ? 'text-orange-400' : 'text-slate-200'}`}>
+                    {personalStreakDays}日<span className="text-xs font-extrabold ml-0.5">連続</span>
                   </span>
                   {isDailyGoalAchieved ? (
                     <span className="px-1.5 py-0.5 rounded bg-lime-400/20 border border-lime-400/40 text-lime-300 text-[10px] font-black shrink-0">
-                      達成済
+                      達成済 +{scaledStreakRewardPreview}枚
                     </span>
                   ) : (
-                    <span className="text-[11px] text-orange-300 font-bold shrink-0">あと{remainingToDailyStreakMins}分</span>
+                    <span className="text-[11px] text-orange-300 font-bold shrink-0">
+                      あと{remainingToDailyStreakMins}分（+{scaledStreakRewardPreview}枚）
+                    </span>
                   )}
                 </div>
 
                 <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mt-1">
                   <div
                     className={`h-full rounded-full transition-all duration-300 ${isDailyGoalAchieved ? 'bg-lime-400' : 'bg-orange-400'}`}
-                    style={{ width: `${Math.min(100, Math.round((todayMinutes / Math.max(1, dailyStreakGoalMins)) * 100))}%` }}
+                    style={{ width: `${Math.min(100, Math.round((todayMinutes / Math.max(1, personalStreakGoalMins)) * 100))}%` }}
                   />
                 </div>
               </div>
@@ -6601,20 +6706,31 @@ function ButsuminStudyMain() {
                   {formatPoints(totalPoints)}pt
                 </span>
               </div>
-              <div className="bg-slate-950/75 border border-slate-800 rounded-xl px-2 py-1.5">
-                <span className="text-[9px] font-bold text-slate-400 block leading-none">連続2時間</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setStreakGoalInput(String(personalStreakGoalMins));
+                  setShowStreakGoalModal(true);
+                }}
+                title="マイ記録の連続達成目標時間を変更"
+                className="bg-slate-950/75 hover:bg-slate-900 border border-slate-800 hover:border-orange-400/50 rounded-xl px-2 py-1.5 text-left transition"
+              >
+                <span className="text-[9px] font-bold text-slate-400 flex items-center justify-between gap-0.5 leading-none">
+                  <span className="truncate">連続{formatMinutes(personalStreakGoalMins)}</span>
+                  <Edit3 className="w-2.5 h-2.5 text-slate-500 shrink-0" />
+                </span>
                 <span className="text-xs font-black text-orange-400 mt-0.5 flex items-center gap-0.5 truncate">
                   <Flame className="w-3 h-3 shrink-0" />
-                  <span className="truncate">{streakDays}日</span>
+                  <span className="truncate">{personalStreakDays}日</span>
                 </span>
-              </div>
+              </button>
             </div>
           </div>
 
           <StudyRecordChart
             dailyMinutesMap={meRecord.dailyMinutesMap}
             studyLogs={meRecord.studyLogs}
-            dailyStreakGoalMins={dailyStreakGoalMins}
+            dailyStreakGoalMins={personalStreakGoalMins}
             onOpenUnclassifiedModal={(r) => setUnclassifiedModalRange(r)}
           />
 
@@ -8652,6 +8768,74 @@ function ButsuminStudyMain() {
         activeBonusMultiplier={activeBonusState.multiplier}
       />
 
+      {showStreakGoalModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-xs bg-slate-900 border border-orange-400/50 rounded-3xl p-5 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-black text-white flex items-center gap-1.5">
+                <Flame className="w-4 h-4 text-orange-400" />
+                <span>連続達成の目標時間</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowStreakGoalModal(false)}
+                className="p-1 rounded-full bg-slate-800 text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const nextMins = Math.max(1, Math.min(720, parseInt(streakGoalInput, 10) || 120));
+                persistAppConfig({
+                  ...appConfig,
+                  economy: {
+                    ...appConfig.economy,
+                    dailyStreakGoalMinutes: nextMins
+                  }
+                });
+                setShowStreakGoalModal(false);
+                showToast(`連続達成の目標を ${formatMinutes(nextMins)} に変更しました`, 'success');
+              }}
+              className="space-y-3"
+            >
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min="1"
+                  max="720"
+                  value={streakGoalInput}
+                  onChange={(e) => setStreakGoalInput(e.target.value)}
+                  className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-orange-400/40 text-white text-sm font-black text-center"
+                  autoFocus
+                />
+                <span className="text-xs font-bold text-slate-300">分 / 日</span>
+              </div>
+              <div className="grid grid-cols-4 gap-1.5">
+                {[60, 120, 180, 240].map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setStreakGoalInput(String(m))}
+                    className="py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-orange-200"
+                  >
+                    {formatMinutes(m)}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="submit"
+                className="w-full py-2.5 rounded-2xl bg-gradient-to-r from-orange-400 to-amber-400 text-slate-950 text-xs font-black"
+              >
+                保存する
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
       {feedingCelebration && (
         <FeedingCeremonyModal
           celebration={feedingCelebration}
@@ -8885,6 +9069,107 @@ function ButsuminStudyMain() {
             >
               閉じる
             </button>
+          </div>
+        </div>
+      )}
+
+      {showStreakGoalModal && meRecord && (
+        <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-xs bg-slate-900 border-2 border-orange-400/50 rounded-3xl p-5 shadow-2xl space-y-3.5">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+              <div>
+                <h3 className="text-sm font-black text-white">連続達成の目標時間</h3>
+                <p className="text-[10px] text-amber-300 mt-0.5">
+                  分単位で自由に変更できます（長い目標ほど増量！）
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowStreakGoalModal(false)}
+                className="p-1.5 rounded-full bg-slate-800 text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-4 gap-1.5">
+              {[60, 120, 180, 240].map((mins) => {
+                const currentDraftMins = Math.max(1, Math.min(720, parseInt(streakGoalInput, 10) || personalStreakGoalMins));
+                const isSelected = currentDraftMins === mins;
+                return (
+                  <button
+                    key={mins}
+                    type="button"
+                    onClick={() => setStreakGoalInput(String(mins))}
+                    className={`py-1.5 rounded-xl text-[11px] font-extrabold border transition ${
+                      isSelected
+                        ? 'bg-orange-400 text-slate-950 border-orange-300'
+                        : 'bg-slate-950 text-slate-300 border-slate-800'
+                    }`}
+                  >
+                    {formatMinutes(mins)}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <input
+                type="number"
+                min="1"
+                max="720"
+                step="1"
+                value={streakGoalInput}
+                onChange={(e) => setStreakGoalInput(e.target.value)}
+                className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-orange-400/40 text-white text-sm font-black text-center"
+              />
+              <span className="text-xs font-bold text-slate-300 shrink-0">分 / 日</span>
+            </div>
+
+            <div className="rounded-2xl bg-slate-950 border border-amber-400/35 px-3 py-2 space-y-1 text-[11px]">
+              <div className="flex items-center justify-between">
+                <span className="text-slate-300 font-bold">次の連続達成コイン</span>
+                <span className="text-amber-300 font-black">
+                  +{calcScaledStreakCoins(Math.max(1, Math.min(720, parseInt(streakGoalInput, 10) || personalStreakGoalMins)), Math.max(1, personalStreakDays + 1), appConfig.economy)} 枚
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-[10px] text-slate-400">
+                <span>5日連続なら</span>
+                <span className="text-lime-300 font-bold">
+                  +{calcScaledStreakCoins(Math.max(1, Math.min(720, parseInt(streakGoalInput, 10) || personalStreakGoalMins)), 5, appConfig.economy)} 枚
+                </span>
+              </div>
+            </div>
+
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  const fallbackGoal = Math.max(
+                    1,
+                    Math.min(720, meRecord.baselineWeekdayMinutes > 0 ? meRecord.baselineWeekdayMinutes : dailyStreakGoalMins)
+                  );
+                  upsertStudent(meRecord.id, { customStreakGoalMinutes: fallbackGoal });
+                  setShowStreakGoalModal(false);
+                  showToast(`連続達成の目標を初期登録基準（${formatMinutes(fallbackGoal)}）に戻しました`, 'info');
+                }}
+                className="px-3 py-2.5 rounded-2xl bg-slate-800 text-slate-300 text-xs font-bold"
+              >
+                初期値へ
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const nextVal = Math.max(1, Math.min(720, parseInt(streakGoalInput, 10) || personalStreakGoalMins));
+                  upsertStudent(meRecord.id, { customStreakGoalMinutes: nextVal });
+                  setShowStreakGoalModal(false);
+                  showToast(`連続達成の目標を ${formatMinutes(nextVal)} に変更しました`, 'success');
+                }}
+                className="flex-1 py-2.5 rounded-2xl bg-gradient-to-r from-orange-400 to-amber-400 text-slate-950 text-xs font-black shadow"
+              >
+                保存する
+              </button>
+            </div>
           </div>
         </div>
       )}
