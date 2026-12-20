@@ -119,6 +119,26 @@ const STORAGE_KEYS = {
 
 const GRADE_OPTIONS = ['高1', '高2', '高3', '既卒・その他'];
 
+const SUBJECT_OPTIONS = [
+  { id: 'english', label: '英語', bar: 'bg-sky-500', badge: 'bg-sky-500/20 text-sky-300 border-sky-400/40', active: 'bg-sky-500 text-slate-950 border-sky-400' },
+  { id: 'math', label: '数学', bar: 'bg-indigo-500', badge: 'bg-indigo-500/20 text-indigo-300 border-indigo-400/40', active: 'bg-indigo-500 text-white border-indigo-400' },
+  { id: 'japanese', label: '国語', bar: 'bg-rose-500', badge: 'bg-rose-500/20 text-rose-300 border-rose-400/40', active: 'bg-rose-500 text-white border-rose-400' },
+  { id: 'science', label: '理科', bar: 'bg-emerald-500', badge: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40', active: 'bg-emerald-500 text-slate-950 border-emerald-400' },
+  { id: 'social', label: '社会', bar: 'bg-amber-500', badge: 'bg-amber-500/20 text-amber-300 border-amber-400/40', active: 'bg-amber-500 text-slate-950 border-amber-400' },
+  { id: 'other', label: 'その他', bar: 'bg-slate-400', badge: 'bg-slate-500/20 text-slate-300 border-slate-400/40', active: 'bg-slate-300 text-slate-950 border-slate-200' }
+];
+
+const UNCLASSIFIED_SUBJECT = {
+  id: 'unclassified',
+  label: '未分類',
+  bar: 'bg-slate-600',
+  badge: 'bg-slate-800 text-slate-300 border-slate-600',
+  active: 'bg-slate-600 text-white border-slate-400'
+};
+
+const getSubjectMeta = (id) =>
+  SUBJECT_OPTIONS.find((s) => s.id === id) || UNCLASSIFIED_SUBJECT;
+
 const DEFAULT_ECONOMY_CONFIG = {
   pointsPerMinute: 1,
   dailyStreakGoalMinutes: 120,
@@ -477,6 +497,7 @@ const sanitizeStudyLog = (log) => {
     dateKey: String(log.dateKey || getDateKey(0)),
     type: String(log.type || 'study'),
     mode: String(log.mode || 'stopwatch'),
+    subject: log.subject ? String(log.subject) : '',
     minutes: Number(log.minutes) || 0,
     points: Number(log.points) || 0,
     basePoints: Number(log.basePoints) || Number(log.points) || 0,
@@ -603,6 +624,27 @@ const writeTimerStateToStorage = (state) => {
   } catch {}
 };
 
+const resizeImageFileToDataUrl = (file, maxSize = 320, quality = 0.88) =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/png', quality));
+      };
+      img.onerror = () => reject(new Error('画像の読み込みに失敗しました'));
+      img.src = reader.result;
+    };
+    reader.onerror = () => reject(new Error('ファイルの読み込みに失敗しました'));
+    reader.readAsDataURL(file);
+  });
+
 const syncAppConfigToFirestore = async (cfg) => {
   if (!firebaseDb) return { ok: false };
   try {
@@ -647,6 +689,12 @@ const syncStudentRecordToFirestore = async (record) => {
     console.warn('Firestore student sync error:', err);
     return { ok: false };
   }
+};
+
+const deleteStudentRecordFromFirestore = async (targetId) => {
+  if (!firebaseDb || !targetId) return;
+  await deleteDoc(doc(firebaseDb, 'students', targetId));
+  await deleteDoc(doc(firebaseDb, 'leaderboard', targetId));
 };
 
 const PoopArt = ({ customImageUrl = '', size = 46 }) => {
@@ -848,7 +896,7 @@ const ButsuminArt = ({
   if (equippedSecret) {
     return (
       <div className={animClass}>
-        <SecretButsuminArt secretChar={equippedSecret} size={size} />
+        <SecretButsuminArt secretChar={equippedSecret} size={size} animate={animate} />
       </div>
     );
   }
@@ -983,6 +1031,7 @@ const JP_HOLIDAYS = {
 };
 
 const CHART_RANGES = [
+  { key: 'today', label: '今日' },
   { key: '7d', label: '1週間' },
   { key: '30d', label: '1ヶ月' },
   { key: '1y', label: '1年' },
@@ -990,8 +1039,8 @@ const CHART_RANGES = [
   { key: 'custom', label: '期間指定' }
 ];
 
-// 勉強きろくグラフ（1週間・1ヶ月・1年・全期間・期間指定／土日祝色分け／縦軸メモリ線／1日平均）
-const StudyRecordChart = ({ dailyMinutesMap = {}, dailyStreakGoalMins = 120 }) => {
+// 勉強きろくグラフ（今日・1週間・1ヶ月・1年・全期間・期間指定／土日祝色分け／縦軸メモリ線／1日平均／教科別連動）
+const StudyRecordChart = ({ dailyMinutesMap = {}, studyLogs = [], dailyStreakGoalMins = 120 }) => {
   const todayKey = getDateKey(0);
   const [range, setRange] = useState('7d');
   const [customStart, setCustomStart] = useState(() => getDateKey(-13));
@@ -1025,7 +1074,8 @@ const StudyRecordChart = ({ dailyMinutesMap = {}, dailyStreakGoalMins = 120 }) =
     yTicks,
     activeDays,
     isDailyView,
-    customSpanDays
+    customSpanDays,
+    subjectBreakdown
   } = useMemo(() => {
     const parseLocal = (str) => {
       const [y, m, d] = String(str || todayKey).split('-').map(Number);
@@ -1048,6 +1098,8 @@ const StudyRecordChart = ({ dailyMinutesMap = {}, dailyStreakGoalMins = 120 }) =
     let activeCount = 0;
     let dailyMode = true;
     let spanDays = 0;
+    let filterStartKey = '';
+    let filterEndKey = todayKey;
 
     const buildDailyData = (startDate, endDate) => {
       const items = [];
@@ -1079,10 +1131,41 @@ const StudyRecordChart = ({ dailyMinutesMap = {}, dailyStreakGoalMins = 120 }) =
       return items;
     };
 
-    if (range === '7d' || range === '30d') {
+    if (range === 'today') {
+      const mins = byDay.get(todayKey) || 0;
+      const d = today;
+      const dow = d.getDay();
+      const holidayName = JP_HOLIDAYS[todayKey] || null;
+      let dayType = 'weekday';
+      if (dow === 0 || holidayName) dayType = 'sun-hol';
+      else if (dow === 6) dayType = 'sat';
+      const dowLabel = holidayName ? '祝' : weekdays[dow];
+
+      data = [
+        {
+          key: todayKey,
+          dateLabel: `${d.getMonth() + 1}/${d.getDate()}`,
+          subLabel: `(${dowLabel})`,
+          fullLabel: holidayName
+            ? `${d.getMonth() + 1}月${d.getDate()}日（${weekdays[dow]}・${holidayName}）`
+            : `${d.getMonth() + 1}月${d.getDate()}日（${weekdays[dow]}）`,
+          value: mins,
+          dayType,
+          isToday: true,
+          isGoalMet: mins >= dailyStreakGoalMins
+        }
+      ];
+      activeCount = mins > 0 ? 1 : 0;
+      spanDays = 1;
+      dailyMode = true;
+      filterStartKey = todayKey;
+      filterEndKey = todayKey;
+    } else if (range === '7d' || range === '30d') {
       const days = range === '7d' ? 7 : 30;
       const start = new Date(today);
       start.setDate(today.getDate() - (days - 1));
+      filterStartKey = toKey(start);
+      filterEndKey = todayKey;
       data = buildDailyData(start, today);
       spanDays = days;
       dailyMode = true;
@@ -1094,6 +1177,8 @@ const StudyRecordChart = ({ dailyMinutesMap = {}, dailyStreakGoalMins = 120 }) =
         sDate = eDate;
         eDate = tmp;
       }
+      filterStartKey = toKey(sDate);
+      filterEndKey = toKey(eDate);
       spanDays = Math.round((eDate - sDate) / 86400000) + 1;
       if (spanDays <= 62) {
         dailyMode = true;
@@ -1137,6 +1222,8 @@ const StudyRecordChart = ({ dailyMinutesMap = {}, dailyStreakGoalMins = 120 }) =
 
       if (range === '1y') {
         const start1y = new Date(today.getFullYear(), today.getMonth() - 11, 1);
+        filterStartKey = toKey(start1y);
+        filterEndKey = todayKey;
         spanDays = Math.round((today - start1y) / 86400000) + 1;
         data = Array.from({ length: 12 }, (_, i) => {
           const d = new Date(today.getFullYear(), today.getMonth() - (11 - i), 1);
@@ -1182,6 +1269,28 @@ const StudyRecordChart = ({ dailyMinutesMap = {}, dailyStreakGoalMins = 120 }) =
       }
     }
 
+    const subjTotals = Object.fromEntries(SUBJECT_OPTIONS.map((s) => [s.id, 0]));
+    subjTotals.unclassified = 0;
+    for (const log of studyLogs || []) {
+      if (log.type === 'study' && log.minutes > 0) {
+        const dKey = String(log.dateKey || '');
+        if (filterStartKey && dKey < filterStartKey) continue;
+        if (filterEndKey && dKey > filterEndKey) continue;
+        const key = log.subject && subjTotals[log.subject] !== undefined ? log.subject : 'unclassified';
+        subjTotals[key] += Number(log.minutes) || 0;
+      }
+    }
+    const subjSum = Object.values(subjTotals).reduce((a, b) => a + b, 0);
+    const subjList = subjTotals.unclassified > 0 ? [...SUBJECT_OPTIONS, UNCLASSIFIED_SUBJECT] : SUBJECT_OPTIONS;
+    const subjBreakdown = {
+      totalMinutes: subjSum,
+      items: subjList.map((opt) => ({
+        ...opt,
+        minutes: subjTotals[opt.id],
+        percent: subjSum > 0 ? Math.round((subjTotals[opt.id] / subjSum) * 100) : 0
+      }))
+    };
+
     const total = data.reduce((s, item) => s + item.value, 0);
     const avgVal = spanDays > 0 ? Math.round(total / spanDays) : 0;
     const rawMax = Math.max(...data.map((d) => d.value), dailyMode ? Math.max(60, dailyStreakGoalMins) : 600);
@@ -1215,9 +1324,10 @@ const StudyRecordChart = ({ dailyMinutesMap = {}, dailyStreakGoalMins = 120 }) =
       yTicks: ticks,
       activeDays: activeCount,
       isDailyView: dailyMode,
-      customSpanDays: spanDays
+      customSpanDays: spanDays,
+      subjectBreakdown: subjBreakdown
     };
-  }, [dailyMinutesMap, range, customStart, customEnd, todayKey, dailyStreakGoalMins]);
+  }, [dailyMinutesMap, studyLogs, range, customStart, customEnd, todayKey, dailyStreakGoalMins]);
 
   const activeItem = selectedBarIndex !== null && chartData[selectedBarIndex] ? chartData[selectedBarIndex] : null;
   const isDenseDaily = isDailyView && chartData.length > 14;
@@ -1254,7 +1364,7 @@ const StudyRecordChart = ({ dailyMinutesMap = {}, dailyStreakGoalMins = 120 }) =
       </div>
 
       {/* 期間切り替えタブ */}
-      <div className="grid grid-cols-5 gap-1 bg-slate-950 p-1 rounded-2xl border border-slate-800">
+      <div className="grid grid-cols-3 sm:grid-cols-6 gap-1 bg-slate-950 p-1 rounded-2xl border border-slate-800">
         {CHART_RANGES.map((r) => (
           <button
             key={r.key}
@@ -1336,12 +1446,22 @@ const StudyRecordChart = ({ dailyMinutesMap = {}, dailyStreakGoalMins = 120 }) =
       {/* 合計・1日平均 */}
       <div className="grid grid-cols-2 gap-2">
         <div className="rounded-2xl bg-slate-950/80 border border-slate-800 px-3 py-2">
-          <span className="text-[10px] font-bold text-slate-400 block">合計勉強時間</span>
+          <span className="text-[10px] font-bold text-slate-400 block">
+            {range === 'today' ? '今日の勉強時間' : '合計勉強時間'}
+          </span>
           <span className="text-sm font-black text-white">{formatMinutes(totalMinutes)}</span>
         </div>
         <div className="rounded-2xl bg-slate-950/80 border border-slate-800 px-3 py-2">
-          <span className="text-[10px] font-bold text-cyan-300 block">1日平均</span>
-          <span className="text-sm font-black text-lime-400">{formatMinutes(averageValue)}</span>
+          <span className="text-[10px] font-bold text-cyan-300 block">
+            {range === 'today' ? '今日の目標まで' : '1日平均'}
+          </span>
+          <span className="text-sm font-black text-lime-400">
+            {range === 'today'
+              ? totalMinutes >= dailyStreakGoalMins
+                ? '達成済！'
+                : `あと${dailyStreakGoalMins - totalMinutes}分`
+              : formatMinutes(averageValue)}
+          </span>
         </div>
       </div>
 
@@ -1462,6 +1582,37 @@ const StudyRecordChart = ({ dailyMinutesMap = {}, dailyStreakGoalMins = 120 }) =
           </div>
         )}
       </div>
+
+      {/* 教科別の勉強時間（上のグラフ期間と連動） */}
+      <div className="pt-3 border-t border-slate-800 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm font-extrabold text-white flex items-center gap-1.5">
+            <BookOpen className="w-4 h-4 text-sky-400" />
+            <span>教科別の勉強時間</span>
+          </h3>
+          <span className="text-[11px] font-bold text-slate-400">
+            {CHART_RANGES.find((r) => r.key === range)?.label || ''}計 {formatMinutes(subjectBreakdown.totalMinutes)}
+          </span>
+        </div>
+        <div className="space-y-2">
+          {subjectBreakdown.items.map((item) => (
+            <div key={item.id} className="space-y-1">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-extrabold text-slate-200">{item.label}</span>
+                <span className="font-bold text-slate-400">
+                  {formatMinutes(item.minutes)} <span className="text-slate-500">({item.percent}%)</span>
+                </span>
+              </div>
+              <div className="w-full h-2 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
+                <div
+                  className={`h-full rounded-full transition-all duration-500 ${item.bar}`}
+                  style={{ width: `${item.percent}%` }}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 };
@@ -1518,8 +1669,8 @@ const FeedingCeremonyModal = ({ celebration, onComplete }) => {
   ];
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/92 backdrop-blur-md flex items-center justify-center p-4 select-none">
-      <div className="w-full max-w-sm bg-gradient-to-b from-amber-950/95 via-slate-900 to-slate-950 border-2 border-amber-400/75 rounded-3xl p-5 shadow-2xl text-center space-y-3.5 relative overflow-hidden">
+    <div className="space-y-3.5">
+      <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400 text-slate-950 text-xs font-black shadow">
             <Utensils className="w-3.5 h-3.5" />
@@ -1560,7 +1711,6 @@ const FeedingCeremonyModal = ({ celebration, onComplete }) => {
             <ButsuminArt
               stageNumber={beforeStageNum}
               size={134}
-              isEating={true}
               customImageUrl={beforeStageCustomUrl}
               equippedSecret={equippedSecret}
             />
@@ -2921,10 +3071,8 @@ function ButsuminStudyMain() {
   const [activeStudentId, setActiveStudentId] = useState(() => readActiveStudentId());
   const [allStudents, setAllStudents] = useState(() => readStudentsFromLocal());
   const [appConfig, setAppConfig] = useState(() => readAppConfigFromLocal());
-  const [cloudSyncStatus, setCloudSyncStatus] = useState('connecting'); // 'connecting' | 'synced' | 'local'
+  const [cloudSyncStatus, setCloudSyncStatus] = useState('connecting');
   const [isLinkingRemote, setIsLinkingRemote] = useState(false);
-
-  // [FIX 1] Firebase Auth 匿名認証＆リアルタイム購読（二重登録防止・UID変化時のみ購読・確実な解除）
   const [authUid, setAuthUid] = useState(null);
 
   useEffect(() => {
@@ -3077,7 +3225,6 @@ function ButsuminStudyMain() {
 
   const resolvedStages = useMemo(() => buildResolvedStages(appConfig.stageOverrides), [appConfig.stageOverrides]);
 
-  // [FIX 3] stageMap (Map) で stageNumber ベース参照（インデックス依存排除）
   const stageMap = useMemo(() => {
     const map = new Map();
     resolvedStages.forEach((st) => map.set(st.stageNumber, st));
@@ -3214,6 +3361,9 @@ function ButsuminStudyMain() {
   const [homeSpeechBubble, setHomeSpeechBubble] = useState('');
   const [tapBurstKey, setTapBurstKey] = useState(0);
   const [showEconomyRulesModal, setShowEconomyRulesModal] = useState(false);
+  const [showAllStudyLogs, setShowAllStudyLogs] = useState(false);
+  const [splitTargetLog, setSplitTargetLog] = useState(null);
+  const [splitRows, setSplitRows] = useState([]);
 
   const selectedDexStage = useMemo(() => {
     if (!selectedDexStageNum) return null;
@@ -3291,7 +3441,7 @@ function ButsuminStudyMain() {
   );
 
   // ==========================================
-  // 12-1. タイマー復元＆状態管理
+  // 12-1. タイマー復元＆状態管理（教科選択対応）
   // ==========================================
   const initialTimerEvaluation = useMemo(() => {
     const saved = readTimerStateFromStorage();
@@ -3299,6 +3449,7 @@ function ButsuminStudyMain() {
       return {
         timerMode: 'stopwatch',
         targetMinutes: 25,
+        subject: '',
         elapsedSeconds: 0,
         isRunning: false,
         startTimeMs: null,
@@ -3313,6 +3464,7 @@ function ButsuminStudyMain() {
         writeTimerStateToStorage({
           timerMode: saved.timerMode,
           targetMinutes: saved.targetMinutes,
+          subject: saved.subject || '',
           accumulatedSeconds: 0,
           isRunning: false,
           startTimeMs: null
@@ -3320,6 +3472,7 @@ function ButsuminStudyMain() {
         return {
           timerMode: saved.timerMode,
           targetMinutes: saved.targetMinutes,
+          subject: saved.subject || '',
           elapsedSeconds: 0,
           isRunning: false,
           startTimeMs: null,
@@ -3330,6 +3483,7 @@ function ButsuminStudyMain() {
       return {
         timerMode: saved.timerMode,
         targetMinutes: saved.targetMinutes,
+        subject: saved.subject || '',
         elapsedSeconds: totalSecs,
         isRunning: true,
         startTimeMs: saved.startTimeMs,
@@ -3342,6 +3496,7 @@ function ButsuminStudyMain() {
       writeTimerStateToStorage({
         timerMode: saved.timerMode,
         targetMinutes: saved.targetMinutes,
+        subject: saved.subject || '',
         accumulatedSeconds: 0,
         isRunning: false,
         startTimeMs: null
@@ -3349,6 +3504,7 @@ function ButsuminStudyMain() {
       return {
         timerMode: saved.timerMode,
         targetMinutes: saved.targetMinutes,
+        subject: saved.subject || '',
         elapsedSeconds: 0,
         isRunning: false,
         startTimeMs: null,
@@ -3360,6 +3516,7 @@ function ButsuminStudyMain() {
     return {
       timerMode: saved.timerMode,
       targetMinutes: saved.targetMinutes,
+      subject: saved.subject || '',
       elapsedSeconds: saved.accumulatedSeconds,
       isRunning: false,
       startTimeMs: null,
@@ -3370,6 +3527,7 @@ function ButsuminStudyMain() {
 
   const [timerMode, setTimerMode] = useState(initialTimerEvaluation.timerMode);
   const [targetMinutes, setTargetMinutes] = useState(initialTimerEvaluation.targetMinutes);
+  const [selectedSubject, setSelectedSubject] = useState(initialTimerEvaluation.subject || '');
   const [customTargetInput, setCustomTargetInput] = useState('60');
   const [elapsedSeconds, setElapsedSeconds] = useState(initialTimerEvaluation.elapsedSeconds);
   const [isRunning, setIsRunning] = useState(initialTimerEvaluation.isRunning);
@@ -3403,6 +3561,7 @@ function ButsuminStudyMain() {
       writeTimerStateToStorage({
         timerMode: 'countdown',
         targetMinutes: nextTarget,
+        subject: selectedSubject,
         accumulatedSeconds: accumulatedSecondsRef.current,
         isRunning,
         startTimeMs: startTimeRef.current
@@ -3411,7 +3570,7 @@ function ButsuminStudyMain() {
       const signStr = actualDiff > 0 ? `+${actualDiff}` : `${actualDiff}`;
       showToast(`カウントダウン目標を ${signStr}分 変更（合計 ${nextTarget}分）`, 'info');
     },
-    [elapsedSeconds, targetMinutes, isRunning, showToast]
+    [elapsedSeconds, targetMinutes, selectedSubject, isRunning, showToast]
   );
 
   // ==========================================
@@ -3455,7 +3614,6 @@ function ButsuminStudyMain() {
 
   const [adminEditModalStudent, setAdminEditModalStudent] = useState(null);
 
-  // [FIX 4] economyDraft に dirty フラグを持たせ、リモート更新で入力中データが上書きされないようにする
   const [economyDraft, setEconomyDraft] = useState(() => appConfig.economy);
   const [isEconomyDirty, setIsEconomyDirty] = useState(false);
 
@@ -3512,183 +3670,97 @@ function ButsuminStudyMain() {
   };
 
   // ==========================================
-  // 12-3b. 独立した「お掃除」＆「これから頑張る！」復活アクション
+  // 12-3a. 履歴の教科を後から振り分け（変更）
   // ==========================================
-  const handleCleanPoop = () => {
-    if (!meRecord || !careStatus.hasPoop) return;
-    const todayKey = getDateKey(0);
-    const careLog = sanitizeStudyLog({
-      id: `log_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      timestamp: Date.now(),
-      dateKey: todayKey,
-      type: 'care',
-      mode: 'stopwatch',
-      minutes: 0,
-      points: 0,
-      coinsEarned: 0,
-      note: 'お掃除をしてうんちをキレイにした！'
-    });
+  const handleUpdateLogSubject = useCallback(
+    (logId, nextSubject) => {
+      if (!meRecord || !logId) return;
+      const nextLogs = (meRecord.studyLogs || []).map((l) =>
+        l.id === logId ? { ...l, subject: nextSubject } : l
+      );
+      upsertStudent(meRecord.id, { studyLogs: nextLogs });
+      const label = nextSubject ? getSubjectMeta(nextSubject).label : '未分類';
+      showToast(`教科を「${label}」に変更しました`, 'success');
+    },
+    [meRecord, upsertStudent, showToast]
+  );
 
-    upsertStudent(meRecord.id, {
-      poopCleanedDate: todayKey,
-      studyLogs: [careLog, ...(meRecord.studyLogs || [])].slice(0, 100)
-    });
-    setTapBurstKey((k) => k + 1);
-    if (careStatus.condition !== 'normal') {
-      setHomeSpeechBubble('お掃除ありがとう！あとは「これから頑張る！」を押して元気にさせてね！');
-      showToast('お掃除完了！次は「これから頑張る！」で体調を回復させよう！', 'info');
-    } else {
-      setHomeSpeechBubble('わーい！お掃除ありがとう！ピッカピカで気持ちいいよ♪');
-      showToast('お掃除完了！うんちがキレイになりました', 'success');
-    }
-  };
+  const openSplitLogModal = useCallback((log) => {
+    const totalMins = Math.max(1, Number(log.minutes) || 0);
+    setSplitTargetLog(log);
+    setSplitRows([
+      { id: 'r1', subject: log.subject || 'english', minutes: Math.max(1, Math.floor(totalMins / 2)) },
+      { id: 'r2', subject: 'math', minutes: Math.max(0, totalMins - Math.floor(totalMins / 2)) }
+    ]);
+  }, []);
 
-  const handleReviveFromCondition = () => {
-    if (!meRecord) return;
-    const todayKey = getDateKey(0);
-    const prevLabel =
-      careStatus.condition === 'ghost'
-        ? appConfig.conditionOverrides.ghostName
-        : appConfig.conditionOverrides.sickName;
+  const handleSaveSplitLog = useCallback(
+    (e) => {
+      e.preventDefault();
+      if (!meRecord || !splitTargetLog) return;
+      const originalMins = Math.max(0, Number(splitTargetLog.minutes) || 0);
+      const cleanedRows = splitRows
+        .map((r) => ({
+          subject: r.subject || '',
+          minutes: Math.max(0, Math.floor(Number(r.minutes) || 0))
+        }))
+        .filter((r) => r.minutes > 0);
 
-    const reviveLog = sanitizeStudyLog({
-      id: `log_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      timestamp: Date.now(),
-      dateKey: todayKey,
-      type: 'care',
-      mode: 'stopwatch',
-      minutes: 0,
-      points: 0,
-      coinsEarned: 0,
-      note: `「これから頑張る！」で${prevLabel}から元の姿に復活！`
-    });
+      const allocatedMins = cleanedRows.reduce((sum, r) => sum + r.minutes, 0);
+      if (allocatedMins <= 0) {
+        showToast('1分以上の内訳を入力してください', 'error');
+        return;
+      }
+      if (allocatedMins > originalMins) {
+        showToast(`合計が元の時間（${originalMins}分）を超えています`, 'error');
+        return;
+      }
 
-    upsertStudent(meRecord.id, {
-      revivedDate: todayKey,
-      studyLogs: [reviveLog, ...(meRecord.studyLogs || [])].slice(0, 100)
-    });
-    setTapBurstKey((k) => k + 1);
-    if (careStatus.hasPoop) {
-      setHomeSpeechBubble('元の姿に戻れたよ！あと「お掃除」も押してくれると嬉しいな♪');
-      showToast('元の姿に復活しました！「お掃除」ボタンもうんちを片付けよう！', 'success');
-    } else {
-      setHomeSpeechBubble('おかえりなさい！元の姿に戻れたよ！今日も一緒に頑張ろうね！！');
-      showToast(`「${meRecord.nickname}」が元の姿に戻りました！これから一緒に頑張ろう！`, 'success');
-    }
-  };
+      const remainderMins = originalMins - allocatedMins;
+      const finalParts = remainderMins > 0
+        ? [...cleanedRows, { subject: '', minutes: remainderMins }]
+        : cleanedRows;
 
-  // ==========================================
-  // 12-4. シークレットキャラ解放＆着せ替えアクション
-  // ==========================================
-  const handleRedeemSecretForCard = (e, targetSecret) => {
-    e.preventDefault();
-    if (!meRecord || !targetSecret) return;
+      const totalPts = Number(splitTargetLog.points) || 0;
+      const totalCoins = Number(splitTargetLog.coinsEarned) || 0;
+      let distributedPts = 0;
+      let distributedCoins = 0;
 
-    const rawInput = secretPasscodeInputs[targetSecret.id] || '';
-    const normalizedInput = normalizeSecretPasscode(rawInput);
+      const replacementLogs = finalParts.map((part, idx) => {
+        const isLast = idx === finalParts.length - 1;
+        const ratio = originalMins > 0 ? part.minutes / originalMins : 0;
+        const partPts = isLast ? totalPts - distributedPts : Math.round(totalPts * ratio);
+        const partCoins = isLast ? totalCoins - distributedCoins : Math.round(totalCoins * ratio);
+        distributedPts += partPts;
+        distributedCoins += partCoins;
 
-    if (!normalizedInput) {
-      setSecretPasscodeErrors((prev) => ({
-        ...prev,
-        [targetSecret.id]: '合言葉を入力してください'
-      }));
-      return;
-    }
+        return sanitizeStudyLog({
+          ...splitTargetLog,
+          id: `${splitTargetLog.id}_part_${idx}_${Math.random().toString(36).slice(2, 5)}`,
+          subject: part.subject,
+          minutes: part.minutes,
+          points: partPts,
+          basePoints: partPts,
+          coinsEarned: partCoins,
+          note: splitTargetLog.note
+            ? `${splitTargetLog.note}（分割 ${idx + 1}/${finalParts.length}）`
+            : `分割記録 (${idx + 1}/${finalParts.length})`
+        });
+      }).filter(Boolean);
 
-    if (targetSecret.isActive === false) {
-      setSecretPasscodeErrors((prev) => ({
-        ...prev,
-        [targetSecret.id]: '現在は受付期間外です。管理者（先生）に確認してね！'
-      }));
-      return;
-    }
+      const nextLogs = [];
+      for (const l of meRecord.studyLogs || []) {
+        if (l.id === splitTargetLog.id) nextLogs.push(...replacementLogs);
+        else nextLogs.push(l);
+      }
 
-    if (normalizeSecretPasscode(targetSecret.passcode) !== normalizedInput) {
-      setSecretPasscodeErrors((prev) => ({
-        ...prev,
-        [targetSecret.id]: '合言葉が正しくありません。管理者（先生）に確認してね！'
-      }));
-      return;
-    }
-
-    const alreadyUnlocked = (meRecord.unlockedSecretIds || []).includes(targetSecret.id);
-    if (alreadyUnlocked) {
-      setSecretPasscodeErrors((prev) => ({
-        ...prev,
-        [targetSecret.id]: 'すでに解放済みです！'
-      }));
-      return;
-    }
-
-    const bonusCoins = Math.max(0, Number(targetSecret.bonusCoins) || 0);
-    const nextUnlocked = [...(meRecord.unlockedSecretIds || []), targetSecret.id];
-    const nextCoins = (meRecord.coins || 0) + bonusCoins;
-
-    const secretLog = sanitizeStudyLog({
-      id: `log_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      timestamp: Date.now(),
-      dateKey: getDateKey(0),
-      type: 'secret',
-      mode: 'stopwatch',
-      minutes: 0,
-      points: 0,
-      coinsEarned: bonusCoins,
-      note: `シークレット解放「${targetSecret.name}」${bonusCoins > 0 ? ` (+${bonusCoins}コイン)` : ''}`
-    });
-
-    upsertStudent(meRecord.id, {
-      unlockedSecretIds: nextUnlocked,
-      coins: nextCoins,
-      totalCoinsEarned: (meRecord.totalCoinsEarned || 0) + bonusCoins,
-      studyLogs: [secretLog, ...(meRecord.studyLogs || [])].slice(0, 100)
-    });
-
-    setSecretPasscodeInputs((prev) => ({ ...prev, [targetSecret.id]: '' }));
-    setSecretPasscodeErrors((prev) => ({ ...prev, [targetSecret.id]: '' }));
-    setSecretUnlockCeremony({
-      secretChar: targetSecret,
-      bonusCoins
-    });
-  };
-
-  const handleEquipSecretCharacter = (secretId) => {
-    if (!meRecord) return;
-    if (!secretId) {
-      upsertStudent(meRecord.id, { equippedSecretId: '', equippedStageNumber: null });
-      showToast('最新の進化形態（現在のLvの姿）に戻しました！', 'info');
-      return;
-    }
-    if (!(meRecord.unlockedSecretIds || []).includes(secretId)) {
-      showToast('まだ解放されていないシークレットキャラです', 'error');
-      return;
-    }
-    const target = (appConfig.secretCharacters || []).find((sc) => sc.id === secretId);
-    upsertStudent(meRecord.id, { equippedSecretId: secretId, equippedStageNumber: null });
-    showToast(`パートナーを「${target?.name || 'シークレット'}」に着せ替えました！`, 'success');
-  };
-
-  const handleEquipNormalStage = (stageNum) => {
-    if (!meRecord) return;
-    if (!stageNum) {
-      upsertStudent(meRecord.id, { equippedStageNumber: null, equippedSecretId: '' });
-      showToast('最新の進化形態（現在のLvの姿）に戻しました！', 'info');
-      return;
-    }
-    const maxUnlocked = Math.max(1, meRecord.highestStage || 1);
-    if (stageNum < 1 || stageNum > maxUnlocked) {
-      showToast('まだ開放されていない進化形態です', 'error');
-      return;
-    }
-    const targetStage = stageMap.get(stageNum);
-    upsertStudent(meRecord.id, {
-      equippedStageNumber: stageNum,
-      equippedSecretId: ''
-    });
-    showToast(
-      `パートナーを「No.${String(stageNum).padStart(2, '0')} ${targetStage?.name || ''}」に着せ替えました！`,
-      'success'
-    );
-  };
+      upsertStudent(meRecord.id, { studyLogs: nextLogs.slice(0, 150) });
+      setSplitTargetLog(null);
+      setSplitRows([]);
+      showToast(`${originalMins}分の記録を${replacementLogs.length}件に振り分けました`, 'success');
+    },
+    [meRecord, splitTargetLog, splitRows, upsertStudent, showToast]
+  );
 
   // ==========================================
   // 13. ごはんショップ購入＆食事演出アクション
@@ -3720,7 +3792,6 @@ function ButsuminStudyMain() {
     const newHighestLevel = Math.max(meRecord.highestLevel || 1, nextProg.level);
     const newHighestStage = Math.max(meRecord.highestStage || 1, nextProg.currentStage.stageNumber);
 
-    // [FIX 3] stageMap を使用して安全に遷移を構築
     const evoTransitions = [];
     if (nextProg.currentStage.stageNumber > prevProg.currentStage.stageNumber) {
       for (let stNum = prevProg.currentStage.stageNumber; stNum < nextProg.currentStage.stageNumber; stNum++) {
@@ -4163,7 +4234,7 @@ function ButsuminStudyMain() {
         persistAppConfig({ ...appConfig, stageOverrides: {} });
         setStorageErrorAlert('');
         setConfirmAction(null);
-        showToast('全30形態を初期設定に戻しました', 'success');
+        showToast('全30形態を初期設定に戻しました', 'info');
       }
     });
   };
@@ -4355,12 +4426,13 @@ function ButsuminStudyMain() {
     writeTimerStateToStorage({
       timerMode,
       targetMinutes,
+      subject: selectedSubject,
       accumulatedSeconds: 0,
       isRunning: false,
       startTimeMs: null
     });
     setInvalid12hModal(true);
-  }, [timerMode, targetMinutes]);
+  }, [timerMode, targetMinutes, selectedSubject]);
 
   const handleStartTimer = () => {
     if (isRunning) return;
@@ -4374,6 +4446,7 @@ function ButsuminStudyMain() {
     writeTimerStateToStorage({
       timerMode,
       targetMinutes,
+      subject: selectedSubject,
       accumulatedSeconds: accumulatedSecondsRef.current,
       isRunning: true,
       startTimeMs: now
@@ -4398,6 +4471,7 @@ function ButsuminStudyMain() {
     writeTimerStateToStorage({
       timerMode,
       targetMinutes,
+      subject: selectedSubject,
       accumulatedSeconds: nextAcc,
       isRunning: false,
       startTimeMs: null
@@ -4412,6 +4486,7 @@ function ButsuminStudyMain() {
     writeTimerStateToStorage({
       timerMode,
       targetMinutes,
+      subject: selectedSubject,
       accumulatedSeconds: 0,
       isRunning: false,
       startTimeMs: null
@@ -4493,7 +4568,6 @@ function ButsuminStudyMain() {
       const newHighestLevel = Math.max(meRecord.highestLevel || 1, nextProg.level);
       const newHighestStage = Math.max(meRecord.highestStage || 1, nextProg.currentStage.stageNumber);
 
-      // [FIX 3] stageMap を使用して安全に遷移を構築
       const evoTransitions = [];
       if (nextProg.currentStage.stageNumber > prevProg.currentStage.stageNumber) {
         for (let stNum = prevProg.currentStage.stageNumber; stNum < nextProg.currentStage.stageNumber; stNum++) {
@@ -4511,6 +4585,7 @@ function ButsuminStudyMain() {
         dateKey: todayKey,
         type: 'study',
         mode: sourceMode === 'countdown' ? 'countdown' : 'stopwatch',
+        subject: selectedSubject,
         minutes: safeMins,
         points: gainedPoints,
         basePoints: rawBasePoints,
@@ -4567,6 +4642,7 @@ function ButsuminStudyMain() {
       setPendingEvolutionQueue(evoTransitions);
       setSessionResultModal({
         earnedMins: safeMins,
+        subject: selectedSubject,
         basePoints: rawBasePoints,
         gainedPoints,
         bonusExtraPoints,
@@ -4591,7 +4667,7 @@ function ButsuminStudyMain() {
         hasPendingEvolution: evoTransitions.length > 0
       });
     },
-    [meRecord, appConfig, resolvedStages, stageMap, equippedSecretObj, upsertStudent, showToast]
+    [meRecord, appConfig, resolvedStages, stageMap, equippedSecretObj, selectedSubject, upsertStudent, showToast]
   );
 
   const handleStopAndRecord = useCallback(
@@ -4618,6 +4694,7 @@ function ButsuminStudyMain() {
       writeTimerStateToStorage({
         timerMode,
         targetMinutes,
+        subject: selectedSubject,
         accumulatedSeconds: 0,
         isRunning: false,
         startTimeMs: null
@@ -4626,7 +4703,7 @@ function ButsuminStudyMain() {
       const earnedMins = Math.floor(finalSeconds / 60);
       commitTimerStudyMinutes({ earnedMins, sourceMode: timerMode, isCountdownFinish });
     },
-    [isRunning, timerMode, targetMinutes, cancelTimerOver12Hours, commitTimerStudyMinutes]
+    [isRunning, timerMode, targetMinutes, selectedSubject, cancelTimerOver12Hours, commitTimerStudyMinutes]
   );
 
   useEffect(() => {
@@ -4875,7 +4952,6 @@ function ButsuminStudyMain() {
     });
   };
 
-  // [FIX 2] setAllStudents の updater 関数から syncStudentRecordToFirestore の副作用を完全に分離
   const handleAdminResetPeriod = (periodType) => {
     const label =
       periodType === 'weekly'
@@ -4911,7 +4987,6 @@ function ButsuminStudyMain() {
     });
   };
 
-  // [FIX 2] setAllStudents の updater 関数から syncStudentRecordToFirestore の副作用を完全に分離
   const handleAdminResetAll = () => {
     setConfirmAction({
       title: '全生徒データの一括初期化',
@@ -5119,7 +5194,6 @@ function ButsuminStudyMain() {
     return idx >= 0 ? idx + 1 : null;
   }, [allStudents, meRecord]);
 
-  // [FIX 5] rankingList 内で stProg / stCare / stEquippedSecret / stDisplayStage を事前計算して描画を最適化
   const rankingList = useMemo(() => {
     const todayKey = getDateKey(0);
     return allStudents
@@ -5177,6 +5251,7 @@ function ButsuminStudyMain() {
     if (rankingPeriod === 'fiscalYear') return fiscalYearPoints;
     return totalPoints;
   }, [rankingPeriod, weeklyPoints, monthlyPoints, fiscalYearPoints, totalPoints]);
+
   const filteredAdminStudents = useMemo(() => {
     const q = adminSearchQuery.trim().toLowerCase();
     const list = allStudents.filter((st) => {
@@ -6117,7 +6192,10 @@ function ButsuminStudyMain() {
                 <div className="flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-slate-950/80 border border-cyan-400/35 text-cyan-200 text-[11px] font-extrabold mb-1">
                   <span className="w-2 h-2 rounded-full bg-lime-400 animate-ping" />
                   <span>
-                    {meRecord.nickname} と一緒に勉強中！ • Lv.{currentLevel}
+                    {selectedSubject
+                      ? `${meRecord.nickname} と一緒に${getSubjectMeta(selectedSubject).label}を勉強中！`
+                      : `${meRecord.nickname} と一緒に勉強中！`}{' '}
+                    • Lv.{currentLevel}
                   </span>
                   {activeBonusState.isActive && (
                     <span className="text-amber-300 font-black ml-1">({activeBonusState.multiplier}倍)</span>
@@ -6157,6 +6235,38 @@ function ButsuminStudyMain() {
               isRunning ? 'border-cyan-400/45 py-3 space-y-2.5' : 'border-slate-800 py-2.5 space-y-2'
             }`}
           >
+            {/* 5教科＋その他 選択バー（任意・再タップで解除） */}
+            <div className="grid grid-cols-6 gap-1">
+              {SUBJECT_OPTIONS.map((sub) => {
+                const isSelected = selectedSubject === sub.id;
+                return (
+                  <button
+                    key={sub.id}
+                    type="button"
+                    onClick={() => {
+                      const nextSubject = isSelected ? '' : sub.id;
+                      setSelectedSubject(nextSubject);
+                      writeTimerStateToStorage({
+                        timerMode,
+                        targetMinutes,
+                        subject: nextSubject,
+                        accumulatedSeconds: accumulatedSecondsRef.current,
+                        isRunning,
+                        startTimeMs: startTimeRef.current
+                      });
+                    }}
+                    className={`py-1 rounded-lg text-[10px] font-extrabold border transition truncate ${
+                      isSelected
+                        ? sub.active
+                        : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {sub.label}
+                  </button>
+                );
+              })}
+            </div>
+
             {!isRunning && (
               <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-950 border border-slate-800">
                 <button
@@ -6167,6 +6277,7 @@ function ButsuminStudyMain() {
                     writeTimerStateToStorage({
                       timerMode: 'stopwatch',
                       targetMinutes,
+                      subject: selectedSubject,
                       accumulatedSeconds: 0,
                       isRunning: false,
                       startTimeMs: null
@@ -6186,6 +6297,7 @@ function ButsuminStudyMain() {
                     writeTimerStateToStorage({
                       timerMode: 'countdown',
                       targetMinutes,
+                      subject: selectedSubject,
                       accumulatedSeconds: 0,
                       isRunning: false,
                       startTimeMs: null
@@ -6248,6 +6360,7 @@ function ButsuminStudyMain() {
                             writeTimerStateToStorage({
                               timerMode: 'countdown',
                               targetMinutes: mins,
+                              subject: selectedSubject,
                               accumulatedSeconds: 0,
                               isRunning: false,
                               startTimeMs: null
@@ -6285,6 +6398,7 @@ function ButsuminStudyMain() {
                             writeTimerStateToStorage({
                               timerMode: 'countdown',
                               targetMinutes: v,
+                              subject: selectedSubject,
                               accumulatedSeconds: 0,
                               isRunning: false,
                               startTimeMs: null
@@ -6313,7 +6427,13 @@ function ButsuminStudyMain() {
                 {displayClock}
               </div>
               {(isRunning || elapsedSeconds > 0) && (
-                <p className="text-[11px] text-slate-400 mt-0.5">{isRunning ? '勉強中！' : '一時停止中'}</p>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  {isRunning
+                    ? selectedSubject
+                      ? `勉強中（${getSubjectMeta(selectedSubject).label}）`
+                      : '勉強中！'
+                    : '一時停止中'}
+                </p>
               )}
               {isSleepWarningOver8h && (
                 <p className="text-[10px] text-amber-300 font-bold mt-0.5">
@@ -6447,6 +6567,7 @@ function ButsuminStudyMain() {
 
           <StudyRecordChart
             dailyMinutesMap={meRecord.dailyMinutesMap}
+            studyLogs={meRecord.studyLogs}
             dailyStreakGoalMins={dailyStreakGoalMins}
           />
 
@@ -6465,76 +6586,115 @@ function ButsuminStudyMain() {
                 <p className="text-[11px] text-slate-500">タイマーで学習を記録すると履歴が表示されます。</p>
               </div>
             ) : (
-              <div className="divide-y divide-slate-800/80">
-                {meRecord.studyLogs.map((log) => {
-                  const isReduce = log.type === 'reduce';
-                  const isAdminAdj = log.type === 'admin';
-                  const isFeed = log.type === 'feed';
-                  const isSecret = log.type === 'secret';
-                  const isCare = log.type === 'care';
+              <>
+                <div className="divide-y divide-slate-800/80">
+                  {(showAllStudyLogs ? meRecord.studyLogs : meRecord.studyLogs.slice(0, 5)).map((log) => {
+                    const isReduce = log.type === 'reduce';
+                    const isAdminAdj = log.type === 'admin';
+                    const isFeed = log.type === 'feed';
+                    const isSecret = log.type === 'secret';
+                    const isCare = log.type === 'care';
 
-                  return (
-                    <div key={log.id} className="px-4 py-3 flex items-center justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span
-                            className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold ${
-                              isCare
-                                ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/40'
+                    return (
+                      <div key={log.id} className="px-4 py-3 flex items-center justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span
+                              className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold ${
+                                isCare
+                                  ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/40'
+                                  : isSecret
+                                  ? 'bg-amber-400/20 text-amber-200 border border-amber-400/40'
+                                  : isFeed
+                                  ? 'bg-pink-500/20 text-pink-300 border border-pink-500/30'
+                                  : isReduce
+                                  ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
+                                  : isAdminAdj
+                                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                                  : log.mode === 'countdown'
+                                  ? 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
+                                  : 'bg-blue-500/20 text-blue-300 border border-blue-500/30'
+                              }`}
+                            >
+                              {isCare
+                                ? 'お世話・復活'
                                 : isSecret
-                                ? 'bg-amber-400/20 text-amber-200 border border-amber-400/40'
+                                ? 'シークレット解放'
                                 : isFeed
-                                ? 'bg-pink-500/20 text-pink-300 border border-pink-500/30'
+                                ? 'ごはんお世話'
                                 : isReduce
-                                ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
+                                ? '寝落ち減算'
                                 : isAdminAdj
-                                ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                                ? '管理者調整'
                                 : log.mode === 'countdown'
-                                ? 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
-                                : 'bg-blue-500/20 text-blue-300 border border-blue-500/30'
-                            }`}
-                          >
-                            {isCare
-                              ? 'お世話・復活'
-                              : isSecret
-                              ? 'シークレット解放'
-                              : isFeed
-                              ? 'ごはんお世話'
-                              : isReduce
-                              ? '寝落ち減算'
-                              : isAdminAdj
-                              ? '管理者調整'
-                              : log.mode === 'countdown'
-                              ? 'カウントダウン'
-                              : 'ストップウォッチ'}
-                          </span>
-                          <span className="text-[11px] text-slate-400 font-bold">{formatDateTimeJp(log.timestamp)}</span>
+                                ? 'カウントダウン'
+                                : 'ストップウォッチ'}
+                            </span>
+                            {log.type === 'study' && (
+                              <select
+                                value={log.subject || ''}
+                                onChange={(e) => handleUpdateLogSubject(log.id, e.target.value)}
+                                aria-label="教科を振り分け"
+                                className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold border outline-none cursor-pointer ${
+                                  getSubjectMeta(log.subject).badge
+                                }`}
+                              >
+                                <option value="" className="bg-slate-900 text-slate-300">未分類</option>
+                                {SUBJECT_OPTIONS.map((opt) => (
+                                  <option key={opt.id} value={opt.id} className="bg-slate-900 text-white">
+                                    {opt.label}
+                                  </option>
+                                ))}
+                              </select>
+                            )}
+                            {log.type === 'study' && log.minutes > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => openSplitLogModal(log)}
+                                className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 transition"
+                              >
+                                分割振り分け
+                              </button>
+                            )}
+                            <span className="text-[11px] text-slate-400 font-bold">{formatDateTimeJp(log.timestamp)}</span>
+                          </div>
+
+                          <p className="text-xs font-extrabold text-white mt-1">
+                            {isFeed || isSecret || isCare
+                              ? log.note
+                              : log.minutes > 0
+                              ? `${log.minutes}分 学習`
+                              : log.minutes < 0
+                              ? `${Math.abs(log.minutes)}分 差し引き`
+                              : log.note || '記録調整'}
+                          </p>
                         </div>
 
-                        <p className="text-xs font-extrabold text-white mt-1">
-                          {isFeed || isSecret || isCare
-                            ? log.note
-                            : log.minutes > 0
-                            ? `${log.minutes}分 学習`
-                            : log.minutes < 0
-                            ? `${Math.abs(log.minutes)}分 差し引き`
-                            : log.note || '記録調整'}
-                        </p>
+                        <div className="text-right shrink-0">
+                          <span
+                            className={`text-sm font-black ${
+                              log.points > 0 ? 'text-lime-400' : log.points < 0 ? 'text-rose-400' : 'text-slate-400'
+                            }`}
+                          >
+                            {log.points > 0 ? `+${formatPoints(log.points)}` : formatPoints(log.points)} pt
+                          </span>
+                        </div>
                       </div>
-
-                      <div className="text-right shrink-0">
-                        <span
-                          className={`text-sm font-black ${
-                            log.points > 0 ? 'text-lime-400' : log.points < 0 ? 'text-rose-400' : 'text-slate-400'
-                          }`}
-                        >
-                          {log.points > 0 ? `+${formatPoints(log.points)}` : formatPoints(log.points)} pt
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+                    );
+                  })}
+                </div>
+                {meRecord.studyLogs.length > 5 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllStudyLogs((prev) => !prev)}
+                    className="w-full py-2.5 bg-slate-950/70 hover:bg-slate-800/80 border-t border-slate-800 text-xs font-extrabold text-cyan-300 transition"
+                  >
+                    {showAllStudyLogs
+                      ? '閉じる（最新5件のみ表示）'
+                      : `もっと見る（残り ${meRecord.studyLogs.length - 5}件）`}
+                  </button>
+                )}
+              </>
             )}
           </div>
 
@@ -6741,7 +6901,7 @@ function ButsuminStudyMain() {
                           }}
                           className={`shrink-0 ${isUnlocked ? 'cursor-pointer' : 'cursor-default'}`}
                         >
-                          <SecretButsuminArt secretChar={sc} size={82} locked={!isUnlocked} animate={isUnlocked} />
+                          <SecretButsuminArt secretChar={sc} size={82} locked={!isUnlocked} animate={false} />
                         </button>
 
                         <div className="flex-1 min-w-0 space-y-1.5">
@@ -7102,7 +7262,7 @@ function ButsuminStudyMain() {
             </div>
           )}
 
-          {/* ADMIN SUBTAB: 体調・放置状態（うんち・風邪・おばけ）カスタム画像設定 */}
+          {/* ADMIN SUBTAB: 体調・放置状態 */}
           {adminSubTab === 'conditions' && (
             <div className="space-y-3">
               {meRecord && (
@@ -7160,7 +7320,7 @@ function ButsuminStudyMain() {
                   <span>放置変化（うんち・風邪・おばけぶつみん）画像設定</span>
                 </h3>
                 <p className="text-[11px] text-slate-300 leading-relaxed">
-                  2日自習しないと「うんち」、そのまま2日放置（計4日）で「風邪ぶつみん」、さらに2日放置（計6日）で「おばけぶつみん」になります。それぞれの画像をあとから自由にアップロードできます。
+                  2日自習しないと「うんち」、そのまま2日放置（計4日）で「風邪ぶつみん」、さらに2日放置（計6日）で「おばけぶつみん」になります。
                 </p>
               </div>
 
@@ -7180,7 +7340,6 @@ function ButsuminStudyMain() {
                 <div className="flex items-center gap-3.5 bg-slate-950/80 border border-slate-800 rounded-2xl p-3">
                   <PoopArt customImageUrl={appConfig.conditionOverrides.poopImageUrl} size={64} />
                   <div className="flex-1 min-w-0 space-y-1.5">
-                    <p className="text-[10px] text-slate-400">「お掃除」ボタンを押すまでホーム画面に表示されます</p>
                     <label className="px-3 py-1.5 rounded-xl bg-amber-400 hover:brightness-105 text-slate-950 text-[11px] font-black cursor-pointer inline-flex items-center gap-1">
                       <ImageIcon className="w-3.5 h-3.5" />
                       <span>{uploadingCondKey === 'poopImageUrl' ? '処理中...' : 'うんち画像をアップロード'}</span>
@@ -7201,7 +7360,7 @@ function ButsuminStudyMain() {
 
               <div className="bg-slate-900 border border-blue-400/40 rounded-3xl p-4 space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-black text-blue-300">② 風邪ぶつみん（うんち放置2日 / 計4日未自習）</span>
+                  <span className="text-xs font-black text-blue-300">② 風邪ぶつみん（計4日未自習）</span>
                   {appConfig.conditionOverrides.sickImageUrl && (
                     <button
                       type="button"
@@ -7213,7 +7372,7 @@ function ButsuminStudyMain() {
                   )}
                 </div>
                 <div className="flex items-center gap-3.5 bg-slate-950/80 border border-slate-800 rounded-2xl p-3">
-                  <SickButsuminArt customImageUrl={appConfig.conditionOverrides.sickImageUrl} size={68} animate={false} />
+                  <SickButsuminArt customImageUrl={appConfig.conditionOverrides.sickImageUrl} size={68} />
                   <div className="flex-1 min-w-0 space-y-2">
                     <input
                       type="text"
@@ -7243,7 +7402,7 @@ function ButsuminStudyMain() {
 
               <div className="bg-slate-900 border border-purple-400/40 rounded-3xl p-4 space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-black text-purple-300">③ おばけぶつみん（さらに2日放置 / 計6日未自習）</span>
+                  <span className="text-xs font-black text-purple-300">③ おばけぶつみん（計6日未自習）</span>
                   {appConfig.conditionOverrides.ghostImageUrl && (
                     <button
                       type="button"
@@ -7255,7 +7414,7 @@ function ButsuminStudyMain() {
                   )}
                 </div>
                 <div className="flex items-center gap-3.5 bg-slate-950/80 border border-slate-800 rounded-2xl p-3">
-                  <GhostButsuminArt customImageUrl={appConfig.conditionOverrides.ghostImageUrl} size={68} animate={false} />
+                  <GhostButsuminArt customImageUrl={appConfig.conditionOverrides.ghostImageUrl} size={68} />
                   <div className="flex-1 min-w-0 space-y-2">
                     <input
                       type="text"
@@ -7289,18 +7448,10 @@ function ButsuminStudyMain() {
           {adminSubTab === 'secrets' && (
             <div className="space-y-3">
               <div className="bg-slate-900 border-2 border-amber-400/50 rounded-3xl p-4 space-y-2.5">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-black text-amber-300 flex items-center gap-1.5">
-                      <Crown className="w-4 h-4 text-amber-400" />
-                      <span>イベント限定・シークレットキャラ管理</span>
-                    </h3>
-                    <p className="text-[11px] text-slate-300 mt-0.5 leading-relaxed">
-                      通常の30段階進化とは別枠で、生徒が図鑑のシークレット欄で「合言葉」を入力すると解放される特別キャラを自由に作成・追加できます。
-                    </p>
-                  </div>
-                </div>
-
+                <h3 className="text-sm font-black text-amber-300 flex items-center gap-1.5">
+                  <Crown className="w-4 h-4 text-amber-400" />
+                  <span>イベント限定・シークレットキャラ管理</span>
+                </h3>
                 <button
                   type="button"
                   onClick={handleAddSecretCharacter}
@@ -7356,14 +7507,11 @@ function ButsuminStudyMain() {
                     <div className="flex items-center gap-3 bg-slate-950/80 border border-slate-800 rounded-2xl p-2.5">
                       <SecretButsuminArt secretChar={sc} size={62} animate={false} />
                       <div className="flex-1 min-w-0 space-y-1.5">
-                        <p className="text-[10px] text-slate-400 font-bold">
-                          キャラクター画像（public/images パス推奨・アップロード可）
-                        </p>
                         <input
                           type="text"
                           value={sc.imageUrl && sc.imageUrl.startsWith('data:') ? '' : sc.imageUrl || ''}
                           onChange={(e) => handleUpdateSecretCharacterField(sc.id, 'imageUrl', e.target.value.trim())}
-                          placeholder="例: /images/secret_ex1.png または https://..."
+                          placeholder="例: ./images/secret_ex1.png"
                           className="w-full px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-[11px] text-cyan-200 placeholder-slate-500"
                         />
                         <div className="flex items-center gap-1.5 flex-wrap">
@@ -7381,29 +7529,17 @@ function ButsuminStudyMain() {
                               }}
                             />
                           </label>
-                          {sc.imageUrl && (
-                            <button
-                              type="button"
-                              onClick={() => handleUpdateSecretCharacterField(sc.id, 'imageUrl', '')}
-                              className="px-2.5 py-1.5 rounded-xl bg-slate-800 text-slate-300 text-[10px] font-bold"
-                            >
-                              標準アートに戻す
-                            </button>
-                          )}
                         </div>
                       </div>
                     </div>
 
                     <div className="grid grid-cols-3 gap-2">
                       <div className="col-span-2">
-                        <label className="block text-[10px] font-bold text-amber-300 mb-1">
-                          合言葉（パスワード・英数字推奨）
-                        </label>
+                        <label className="block text-[10px] font-bold text-amber-300 mb-1">合言葉</label>
                         <input
                           type="text"
                           value={sc.passcode}
                           onChange={(e) => handleUpdateSecretCharacterField(sc.id, 'passcode', e.target.value)}
-                          placeholder="例：SUMMER2026"
                           maxLength={24}
                           className="w-full px-3 py-1.5 rounded-xl bg-slate-950 border border-amber-400/50 text-amber-200 font-mono text-xs font-black uppercase tracking-wider"
                         />
@@ -7428,58 +7564,19 @@ function ButsuminStudyMain() {
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <div>
-                        <label className="block text-[10px] font-bold text-slate-400 mb-1">キャラクター名</label>
-                        <input
-                          type="text"
-                          value={sc.name}
-                          onChange={(e) => handleUpdateSecretCharacterField(sc.id, 'name', e.target.value)}
-                          maxLength={32}
-                          className="w-full px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white font-extrabold"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-bold text-slate-400 mb-1">イベント名</label>
-                        <input
-                          type="text"
-                          value={sc.eventTitle}
-                          onChange={(e) => handleUpdateSecretCharacterField(sc.id, 'eventTitle', e.target.value)}
-                          maxLength={32}
-                          className="w-full px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-cyan-200 font-bold"
-                        />
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-[10px] font-bold text-slate-400 mb-1">
-                        図鑑に表示するヒント（未解放の生徒向け）
-                      </label>
                       <input
                         type="text"
-                        value={sc.hint}
-                        onChange={(e) => handleUpdateSecretCharacterField(sc.id, 'hint', e.target.value)}
-                        maxLength={80}
-                        className="w-full px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-[11px] text-slate-200"
-                      />
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="block text-[10px] font-bold text-slate-400">獲得時のセリフ・図鑑説明文</label>
-                      <input
-                        type="text"
-                        value={sc.unlockMessage}
-                        onChange={(e) => handleUpdateSecretCharacterField(sc.id, 'unlockMessage', e.target.value)}
-                        placeholder="召喚演出で表示されるセリフ"
-                        maxLength={120}
-                        className="w-full px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-[11px] text-amber-200"
+                        value={sc.name}
+                        onChange={(e) => handleUpdateSecretCharacterField(sc.id, 'name', e.target.value)}
+                        maxLength={32}
+                        className="w-full px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white font-extrabold"
                       />
                       <input
                         type="text"
-                        value={sc.desc}
-                        onChange={(e) => handleUpdateSecretCharacterField(sc.id, 'desc', e.target.value)}
-                        placeholder="図鑑の説明文"
-                        maxLength={120}
-                        className="w-full px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-[11px] text-slate-300"
+                        value={sc.eventTitle}
+                        onChange={(e) => handleUpdateSecretCharacterField(sc.id, 'eventTitle', e.target.value)}
+                        maxLength={32}
+                        className="w-full px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-cyan-200 font-bold"
                       />
                     </div>
                   </div>
@@ -7642,7 +7739,7 @@ function ButsuminStudyMain() {
             </>
           )}
 
-          {/* ADMIN SUBTAB: お知らせ連絡バナー配信 */}
+          {/* ADMIN SUBTAB: お知らせ */}
           {adminSubTab === 'notices' && (
             <div className="bg-slate-900 border-2 border-cyan-400/60 rounded-3xl p-4 space-y-3">
               <div className="flex items-center justify-between">
@@ -7761,7 +7858,7 @@ function ButsuminStudyMain() {
             </div>
           )}
 
-          {/* ADMIN SUBTAB: ボーナスタイム & ポイント・コイン配分 */}
+          {/* ADMIN SUBTAB: ボーナスタイム */}
           {adminSubTab === 'economy' && (
             <div className="space-y-4">
               <div className="bg-slate-900 border-2 border-amber-400/60 rounded-3xl p-4 space-y-3">
@@ -7894,7 +7991,7 @@ function ButsuminStudyMain() {
             </div>
           )}
 
-          {/* ADMIN SUBTAB: おやつショップ編集 */}
+          {/* ADMIN SUBTAB: おやつ */}
           {adminSubTab === 'foods' && (
             <div className="space-y-3">
               <div className="flex gap-2">
@@ -7982,7 +8079,7 @@ function ButsuminStudyMain() {
             </div>
           )}
 
-          {/* ADMIN SUBTAB: 全30形態設定 */}
+          {/* ADMIN SUBTAB: 30形態 */}
           {adminSubTab === 'stages' && (
             <div className="space-y-3">
               <div className="flex justify-between items-center bg-slate-900 border border-slate-800 rounded-2xl p-3">
@@ -8048,7 +8145,7 @@ function ButsuminStudyMain() {
             </div>
           )}
 
-          {/* ADMIN SUBTAB: 労い言葉編集 */}
+          {/* ADMIN SUBTAB: 労い言葉 */}
           {adminSubTab === 'messages' && (
             <div className="space-y-3">
               <button
@@ -8497,6 +8594,18 @@ function ButsuminStudyMain() {
             </div>
 
             <div className="bg-slate-950 rounded-2xl p-3.5 border border-slate-800 space-y-2 text-xs">
+              {sessionResultModal.subject && (
+                <div className="flex justify-between items-center text-slate-300">
+                  <span>学習した教科</span>
+                  <span
+                    className={`px-2 py-0.5 rounded-md text-[11px] font-extrabold border ${
+                      getSubjectMeta(sessionResultModal.subject).badge
+                    }`}
+                  >
+                    {getSubjectMeta(sessionResultModal.subject).label}
+                  </span>
+                </div>
+              )}
               <div className="flex justify-between text-slate-300">
                 <span>今回の自習時間</span>
                 <span className="font-extrabold text-white">
@@ -8617,6 +8726,150 @@ function ButsuminStudyMain() {
         />
       )}
 
+      {showAllStudyLogs && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-3xl p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-extrabold text-white flex items-center gap-2">
+                <User className="w-5 h-5 text-lime-400" />
+                <span>自習・お世話・イベント履歴（全件表示）</span>
+              </h3>
+              <button onClick={() => setShowAllStudyLogs(false)} className="text-slate-400 hover:text-white">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="max-h-80 overflow-y-auto divide-y divide-slate-800/80 rounded-2xl border border-slate-800 bg-slate-950/70">
+              {(meRecord.studyLogs || []).map((log) => (
+                <div key={log.id} className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                  <div className="min-w-0">
+                    <p className="font-bold text-white truncate">
+                      {log.note || (log.minutes > 0 ? `${log.minutes}分 学習` : '記録')}
+                    </p>
+                    <p className="text-[10px] text-slate-400">{formatDateTimeJp(log.timestamp)}</p>
+                  </div>
+                  <span className="font-black text-lime-400 shrink-0">
+                    {log.points > 0 ? `+${formatPoints(log.points)}` : formatPoints(log.points)} pt
+                  </span>
+                </div>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowAllStudyLogs(false)}
+              className="w-full py-2.5 rounded-2xl bg-slate-800 text-slate-200 text-xs font-extrabold"
+            >
+              閉じる
+            </button>
+          </div>
+        </div>
+      )}
+
+      {splitTargetLog && (
+        <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-slate-900 border-2 border-cyan-400/50 rounded-3xl p-5 shadow-2xl space-y-3.5">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+              <div>
+                <h3 className="text-base font-black text-white">時間を分けて教科に振り分け</h3>
+                <p className="text-[11px] text-cyan-300 font-bold">
+                  元の記録：合計 {splitTargetLog.minutes}分
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setSplitTargetLog(null);
+                  setSplitRows([]);
+                }}
+                className="p-1.5 rounded-full bg-slate-800 text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveSplitLog} className="space-y-2.5">
+              <div className="space-y-2 max-h-60 overflow-y-auto pr-0.5">
+                {splitRows.map((row, idx) => (
+                  <div key={row.id} className="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-xl p-2">
+                    <select
+                      value={row.subject}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setSplitRows((prev) => prev.map((r, i) => (i === idx ? { ...r, subject: val } : r)));
+                      }}
+                      className="flex-1 px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs font-bold text-white"
+                    >
+                      <option value="">未分類</option>
+                      {SUBJECT_OPTIONS.map((opt) => (
+                        <option key={opt.id} value={opt.id}>{opt.label}</option>
+                      ))}
+                    </select>
+                    <input
+                      type="number"
+                      min="0"
+                      max={splitTargetLog.minutes}
+                      value={row.minutes}
+                      onChange={(e) => {
+                        const val = Math.max(0, parseInt(e.target.value, 10) || 0);
+                        setSplitRows((prev) => prev.map((r, i) => (i === idx ? { ...r, minutes: val } : r)));
+                      }}
+                      className="w-20 px-2 py-1.5 rounded-lg bg-slate-900 border border-cyan-500/40 text-xs font-black text-lime-300 text-center"
+                    />
+                    <span className="text-[11px] font-bold text-slate-400">分</span>
+                    {splitRows.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setSplitRows((prev) => prev.filter((_, i) => i !== idx))}
+                        className="p-1 rounded-lg text-rose-400 hover:bg-rose-950"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex items-center justify-between text-[11px] font-bold px-1">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSplitRows((prev) => [
+                      ...prev,
+                      { id: `r_${Date.now()}_${prev.length}`, subject: 'other', minutes: 0 }
+                    ])
+                  }
+                  className="text-cyan-300 hover:text-cyan-200 flex items-center gap-1"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>行を追加</span>
+                </button>
+                <span className="text-slate-300">
+                  配分合計：{splitRows.reduce((s, r) => s + (Number(r.minutes) || 0), 0)} / {splitTargetLog.minutes}分
+                </span>
+              </div>
+
+              <div className="flex gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSplitTargetLog(null);
+                    setSplitRows([]);
+                  }}
+                  className="flex-1 py-2.5 rounded-2xl bg-slate-800 text-slate-300 text-xs font-bold"
+                >
+                  キャンセル
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 py-2.5 rounded-2xl bg-gradient-to-r from-cyan-400 to-lime-400 text-slate-950 text-xs font-black shadow-lg"
+                >
+                  振り分けを保存
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {showProfileModal && (
         <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-3xl p-6 shadow-2xl space-y-4">
@@ -8629,7 +8882,6 @@ function ButsuminStudyMain() {
                 <X className="w-5 h-5" />
               </button>
             </div>
-
             <form onSubmit={handleUpdateProfile} className="space-y-3">
               <div className="grid grid-cols-3 gap-2">
                 <select
@@ -8660,7 +8912,6 @@ function ButsuminStudyMain() {
                   ))}
                 </select>
               </div>
-
               <input
                 type="text"
                 value={editFullName}
@@ -8694,121 +8945,10 @@ function ButsuminStudyMain() {
                 maxLength={160}
                 className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-amber-500/40 text-white text-xs font-bold resize-none"
               />
-
               <button type="submit" className="w-full py-3 rounded-2xl bg-lime-400 text-slate-950 font-extrabold text-sm">
                 変更を保存する
               </button>
             </form>
-          </div>
-        </div>
-      )}
-
-      {showReduceModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-3xl p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-extrabold text-white flex items-center gap-2">
-                <MinusCircle className="w-5 h-5 text-rose-400" />
-                <span>寝落ち減算（時間を減らす）</span>
-              </h3>
-              <button onClick={() => setShowReduceModal(false)} className="text-slate-400 hover:text-white">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <p className="text-xs text-slate-300 leading-relaxed">
-              タイマーを止め忘れて寝落ちしてしまった場合など、余分な時間を差し引きます。
-            </p>
-            <div className="grid grid-cols-4 gap-2">
-              {[5, 15, 30, 60].map((m) => (
-                <button
-                  key={m}
-                  onClick={() => handleReduceMinutes(m)}
-                  className="py-2.5 rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-200 text-xs font-extrabold"
-                >
-                  -{m}分
-                </button>
-              ))}
-            </div>
-            <div className="flex gap-2">
-              <input
-                type="number"
-                min="1"
-                max="1440"
-                value={customReduceMins}
-                onChange={(e) => setCustomReduceMins(e.target.value)}
-                className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm font-bold"
-              />
-              <button
-                onClick={() => handleReduceMinutes(customReduceMins)}
-                className="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-extrabold"
-              >
-                分を減らす
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {selectedDexStage && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-gradient-to-b from-blue-950 to-slate-900 border border-blue-400/40 rounded-3xl p-6 shadow-2xl text-center relative space-y-3.5">
-            <button
-              onClick={() => setSelectedDexStageNum(null)}
-              className="absolute top-4 right-4 p-2 rounded-full bg-slate-800/80 text-slate-300 hover:text-white"
-            >
-              <X className="w-4 h-4" />
-            </button>
-            <div>
-              <span className="inline-block px-3 py-1 rounded-full bg-blue-500/20 border border-blue-400/30 text-blue-300 text-xs font-bold mb-2">
-                No.{String(selectedDexStage.stageNumber).padStart(2, '0')} (Lv.{selectedDexStage.unlockLevel}) •{' '}
-                {selectedDexStage.category}
-              </span>
-              <h3 className="text-xl font-extrabold text-white">{selectedDexStage.name}</h3>
-            </div>
-            <div className="flex justify-center py-1">
-              <ButsuminArt
-                stageNumber={selectedDexStage.stageNumber}
-                size={165}
-                customImageUrl={selectedDexStage.customImageUrl || null}
-              />
-            </div>
-            <div className="bg-slate-950/60 rounded-2xl p-4 border border-slate-800 text-left space-y-2">
-              <p className="text-xs font-extrabold text-lime-300 leading-relaxed">「{selectedDexStage.evoMsg}」</p>
-              <p className="text-xs text-slate-200 leading-relaxed">{selectedDexStage.desc}</p>
-            </div>
-
-            {selectedDexStage.stageNumber === homePartnerDisplay.stageNumber && !equippedSecretObj ? (
-              selectedDexStage.stageNumber !== currentStage.stageNumber ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleEquipNormalStage(null);
-                    setSelectedDexStageNum(null);
-                  }}
-                  className="w-full py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-cyan-400/40 text-cyan-200 font-extrabold text-xs flex items-center justify-center gap-1.5 transition"
-                >
-                  <RefreshCw className="w-4 h-4" />
-                  <span>最新の進化形態（{currentStage.name}）に戻す</span>
-                </button>
-              ) : (
-                <div className="w-full py-2.5 rounded-2xl bg-lime-400/15 border border-lime-400/40 text-lime-300 text-xs font-extrabold flex items-center justify-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>現在ホーム画面に設定中です（最新進化形態）</span>
-                </div>
-              )
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  handleEquipNormalStage(selectedDexStage.stageNumber);
-                  setSelectedDexStageNum(null);
-                }}
-                className="w-full py-3 rounded-2xl bg-gradient-to-r from-cyan-400 to-lime-400 text-slate-950 font-black text-xs shadow-lg hover:brightness-105 active:scale-[0.98] transition flex items-center justify-center gap-1.5"
-              >
-                <Shirt className="w-4 h-4" />
-                <span>この姿にホーム画面を着せ替える</span>
-              </button>
-            )}
           </div>
         </div>
       )}
