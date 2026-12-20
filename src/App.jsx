@@ -1040,7 +1040,12 @@ const CHART_RANGES = [
 ];
 
 // 勉強きろくグラフ（今日・1週間・1ヶ月・1年・全期間・期間指定／土日祝色分け／縦軸メモリ線／1日平均／教科別連動）
-const StudyRecordChart = ({ dailyMinutesMap = {}, studyLogs = [], dailyStreakGoalMins = 120 }) => {
+const StudyRecordChart = ({
+  dailyMinutesMap = {},
+  studyLogs = [],
+  dailyStreakGoalMins = 120,
+  onOpenUnclassifiedModal
+}) => {
   const todayKey = getDateKey(0);
   const [range, setRange] = useState('7d');
   const [customStart, setCustomStart] = useState(() => getDateKey(-13));
@@ -1597,9 +1602,20 @@ const StudyRecordChart = ({ dailyMinutesMap = {}, studyLogs = [], dailyStreakGoa
         <div className="space-y-2">
           {subjectBreakdown.items.map((item) => (
             <div key={item.id} className="space-y-1">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="font-extrabold text-slate-200">{item.label}</span>
-                <span className="font-bold text-slate-400">
+              <div className="flex items-center justify-between text-[11px] gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="font-extrabold text-slate-200">{item.label}</span>
+                  {item.id === 'unclassified' && item.minutes > 0 && typeof onOpenUnclassifiedModal === 'function' && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenUnclassifiedModal(range)}
+                      className="px-2 py-0.5 rounded-full bg-amber-400/20 hover:bg-amber-400/35 border border-amber-400/50 text-amber-200 text-[10px] font-black transition"
+                    >
+                      振り分ける
+                    </button>
+                  )}
+                </div>
+                <span className="font-bold text-slate-400 shrink-0">
                   {formatMinutes(item.minutes)} <span className="text-slate-500">({item.percent}%)</span>
                 </span>
               </div>
@@ -3364,6 +3380,7 @@ function ButsuminStudyMain() {
   const [showAllStudyLogs, setShowAllStudyLogs] = useState(false);
   const [splitTargetLog, setSplitTargetLog] = useState(null);
   const [splitRows, setSplitRows] = useState([]);
+  const [unclassifiedModalRange, setUnclassifiedModalRange] = useState(null);
 
   const selectedDexStage = useMemo(() => {
     if (!selectedDexStageNum) return null;
@@ -3761,6 +3778,44 @@ function ButsuminStudyMain() {
     },
     [meRecord, splitTargetLog, splitRows, upsertStudent, showToast]
   );
+
+  const unclassifiedLogsForModal = useMemo(() => {
+    if (!meRecord || !unclassifiedModalRange) return [];
+    const todayKey = getDateKey(0);
+    const parseLocal = (str) => {
+      const [y, m, d] = String(str || todayKey).split('-').map(Number);
+      const dt = new Date(y, (m || 1) - 1, d || 1);
+      dt.setHours(0, 0, 0, 0);
+      return dt;
+    };
+    const toKey = (d) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const today = parseLocal(todayKey);
+
+    let startKey = '';
+    if (unclassifiedModalRange === 'today') {
+      startKey = todayKey;
+    } else if (unclassifiedModalRange === '7d') {
+      const d = new Date(today);
+      d.setDate(today.getDate() - 6);
+      startKey = toKey(d);
+    } else if (unclassifiedModalRange === '30d') {
+      const d = new Date(today);
+      d.setDate(today.getDate() - 29);
+      startKey = toKey(d);
+    } else if (unclassifiedModalRange === '1y') {
+      const d = new Date(today.getFullYear(), today.getMonth() - 11, 1);
+      startKey = toKey(d);
+    }
+
+    return (meRecord.studyLogs || []).filter((log) => {
+      if (log.type !== 'study' || (Number(log.minutes) || 0) <= 0) return false;
+      const isUnclassified = !log.subject || log.subject === 'unclassified';
+      if (!isUnclassified) return false;
+      if (startKey && String(log.dateKey || '') < startKey) return false;
+      return true;
+    });
+  }, [meRecord, unclassifiedModalRange]);
 
   // ==========================================
   // 13. ごはんショップ購入＆食事演出アクション
@@ -6569,6 +6624,7 @@ function ButsuminStudyMain() {
             dailyMinutesMap={meRecord.dailyMinutesMap}
             studyLogs={meRecord.studyLogs}
             dailyStreakGoalMins={dailyStreakGoalMins}
+            onOpenUnclassifiedModal={(r) => setUnclassifiedModalRange(r)}
           />
 
           <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden">
@@ -6631,30 +6687,13 @@ function ButsuminStudyMain() {
                                 : 'ストップウォッチ'}
                             </span>
                             {log.type === 'study' && (
-                              <select
-                                value={log.subject || ''}
-                                onChange={(e) => handleUpdateLogSubject(log.id, e.target.value)}
-                                aria-label="教科を振り分け"
-                                className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold border outline-none cursor-pointer ${
+                              <span
+                                className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold border ${
                                   getSubjectMeta(log.subject).badge
                                 }`}
                               >
-                                <option value="" className="bg-slate-900 text-slate-300">未分類</option>
-                                {SUBJECT_OPTIONS.map((opt) => (
-                                  <option key={opt.id} value={opt.id} className="bg-slate-900 text-white">
-                                    {opt.label}
-                                  </option>
-                                ))}
-                              </select>
-                            )}
-                            {log.type === 'study' && log.minutes > 1 && (
-                              <button
-                                type="button"
-                                onClick={() => openSplitLogModal(log)}
-                                className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 transition"
-                              >
-                                分割振り分け
-                              </button>
+                                {getSubjectMeta(log.subject).label}
+                              </span>
                             )}
                             <span className="text-[11px] text-slate-400 font-bold">{formatDateTimeJp(log.timestamp)}</span>
                           </div>
@@ -8866,6 +8905,82 @@ function ButsuminStudyMain() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {unclassifiedModalRange && (
+        <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-slate-900 border-2 border-amber-400/50 rounded-3xl p-5 shadow-2xl space-y-3.5">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+              <div>
+                <h3 className="text-base font-black text-white">未分類の記録を振り分け</h3>
+                <p className="text-[11px] text-amber-300 font-bold">
+                  教科を選ぶか、一部を分割して振り分けられます
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setUnclassifiedModalRange(null)}
+                className="p-1.5 rounded-full bg-slate-800 text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {unclassifiedLogsForModal.length === 0 ? (
+              <p className="text-xs text-slate-400 py-6 text-center">
+                この期間に未分類の学習記録はありません。
+              </p>
+            ) : (
+              <div className="space-y-2 max-h-72 overflow-y-auto pr-0.5">
+                {unclassifiedLogsForModal.map((log) => (
+                  <div
+                    key={log.id}
+                    className="p-3 rounded-2xl bg-slate-950 border border-slate-800 space-y-2"
+                  >
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-black text-white">{log.minutes}分 学習</span>
+                      <span className="text-[11px] text-slate-400 font-bold">
+                        {formatDateTimeJp(log.timestamp)}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <select
+                        value={log.subject || ''}
+                        onChange={(e) => handleUpdateLogSubject(log.id, e.target.value)}
+                        className="flex-1 px-2 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-white"
+                      >
+                        <option value="">未分類</option>
+                        {SUBJECT_OPTIONS.map((opt) => (
+                          <option key={opt.id} value={opt.id}>{opt.label}</option>
+                        ))}
+                      </select>
+                      {log.minutes > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setUnclassifiedModalRange(null);
+                            openSplitLogModal(log);
+                          }}
+                          className="px-2.5 py-1.5 rounded-xl bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 text-[11px] font-extrabold shrink-0"
+                        >
+                          分割
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setUnclassifiedModalRange(null)}
+              className="w-full py-2.5 rounded-2xl bg-slate-800 text-slate-200 text-xs font-extrabold"
+            >
+              閉じる
+            </button>
           </div>
         </div>
       )}
