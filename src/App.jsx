@@ -1617,13 +1617,17 @@ const StudyRecordChart = ({
               <div className="flex items-center justify-between text-[11px] gap-2">
                 <div className="flex items-center gap-1.5 min-w-0">
                   <span className="font-extrabold text-slate-200">{item.label}</span>
-                  {item.id === 'unclassified' && item.minutes > 0 && typeof onOpenUnclassifiedModal === 'function' && (
+                  {item.minutes > 0 && typeof onOpenUnclassifiedModal === 'function' && (
                     <button
                       type="button"
-                      onClick={() => onOpenUnclassifiedModal(range)}
-                      className="px-2 py-0.5 rounded-full bg-amber-400/20 hover:bg-amber-400/35 border border-amber-400/50 text-amber-200 text-[10px] font-black transition"
+                      onClick={() => onOpenUnclassifiedModal(range, item.id)}
+                      className={`px-2 py-0.5 rounded-full border text-[10px] font-black transition ${
+                        item.id === 'unclassified'
+                          ? 'bg-amber-400/20 hover:bg-amber-400/35 border-amber-400/50 text-amber-200'
+                          : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-cyan-300'
+                      }`}
                     >
-                      振り分ける
+                      {item.id === 'unclassified' ? '振り分ける' : '修正'}
                     </button>
                   )}
                 </div>
@@ -3391,6 +3395,7 @@ function ButsuminStudyMain() {
   const [splitTargetLog, setSplitTargetLog] = useState(null);
   const [splitRows, setSplitRows] = useState([]);
   const [unclassifiedModalRange, setUnclassifiedModalRange] = useState(null);
+  const [subjectFilterForModal, setSubjectFilterForModal] = useState('unclassified');
 
   const selectedDexStage = useMemo(() => {
     if (!selectedDexStageNum) return null;
@@ -3963,14 +3968,14 @@ function ButsuminStudyMain() {
 
     return (meRecord.studyLogs || []).filter((log) => {
       if (log.type !== 'study' || (Number(log.minutes) || 0) <= 0) return false;
-      const isUnclassified = !log.subject || log.subject === 'unclassified';
-      if (!isUnclassified) return false;
+      const logSubj = !log.subject || log.subject === 'unclassified' ? 'unclassified' : log.subject;
+      if (subjectFilterForModal && subjectFilterForModal !== 'all' && logSubj !== subjectFilterForModal) {
+        return false;
+      }
       if (startKey && String(log.dateKey || '') < startKey) return false;
       return true;
     });
-  }, [meRecord, unclassifiedModalRange]);
-
-  // ==========================================
+  }, [meRecord, unclassifiedModalRange, subjectFilterForModal]);
   // 13. ごはんショップ購入＆食事演出アクション
   // ==========================================
   const handleBuyAndFeedFood = (foodItem) => {
@@ -6875,7 +6880,10 @@ function ButsuminStudyMain() {
             dailyMinutesMap={meRecord.dailyMinutesMap}
             studyLogs={meRecord.studyLogs}
             dailyStreakGoalMins={personalStreakGoalMins}
-            onOpenUnclassifiedModal={(r) => setUnclassifiedModalRange(r)}
+            onOpenUnclassifiedModal={(r, subjId = 'unclassified') => {
+              setSubjectFilterForModal(subjId || 'unclassified');
+              setUnclassifiedModalRange(r);
+            }}
           />
 
           <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden">
@@ -9320,11 +9328,46 @@ function ButsuminStudyMain() {
             <div className="max-h-80 overflow-y-auto divide-y divide-slate-800/80 rounded-2xl border border-slate-800 bg-slate-950/70">
               {(meRecord.studyLogs || []).map((log) => (
                 <div key={log.id} className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1 space-y-1">
                     <p className="font-bold text-white truncate">
                       {log.note || (log.minutes > 0 ? `${log.minutes}分 学習` : '記録')}
                     </p>
-                    <p className="text-[10px] text-slate-400">{formatDateTimeJp(log.timestamp)}</p>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <p className="text-[10px] text-slate-400">{formatDateTimeJp(log.timestamp)}</p>
+                      {log.type === 'study' && (
+                        <>
+                          <select
+                            aria-label="教科を変更"
+                            value={log.subject || ''}
+                            onChange={(e) => handleUpdateLogSubject(log.id, e.target.value)}
+                            className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold border cursor-pointer focus:outline-none ${
+                              getSubjectMeta(log.subject).badge
+                            }`}
+                          >
+                            <option value="" className="bg-slate-900 text-slate-200">
+                              未分類
+                            </option>
+                            {SUBJECT_OPTIONS.map((opt) => (
+                              <option key={opt.id} value={opt.id} className="bg-slate-900 text-slate-200">
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                          {log.minutes > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowAllStudyLogs(false);
+                                openSplitLogModal(log);
+                              }}
+                              className="px-1.5 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-extrabold text-cyan-300 transition"
+                            >
+                              分割
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
                   </div>
                   <span className="font-black text-lime-400 shrink-0">
                     {log.points > 0 ? `+${formatPoints(log.points)}` : formatPoints(log.points)} pt
@@ -9555,9 +9598,13 @@ function ButsuminStudyMain() {
           <div className="w-full max-w-sm bg-slate-900 border-2 border-amber-400/50 rounded-3xl p-5 shadow-2xl space-y-3.5">
             <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
               <div>
-                <h3 className="text-base font-black text-white">未分類の記録を振り分け</h3>
+                <h3 className="text-base font-black text-white">
+                  {subjectFilterForModal === 'unclassified'
+                    ? '未分類の記録を振り分け'
+                    : `${getSubjectMeta(subjectFilterForModal).label}の記録を修正`}
+                </h3>
                 <p className="text-[11px] text-amber-300 font-bold">
-                  教科を選ぶか、一部を分割して振り分けられます
+                  教科を変更するか、時間を分割して振り分けられます
                 </p>
               </div>
               <button
@@ -9571,7 +9618,7 @@ function ButsuminStudyMain() {
 
             {unclassifiedLogsForModal.length === 0 ? (
               <p className="text-xs text-slate-400 py-6 text-center">
-                この期間に未分類の学習記録はありません。
+                この期間に該当する学習記録はありません。
               </p>
             ) : (
               <div className="space-y-2 max-h-72 overflow-y-auto pr-0.5">
