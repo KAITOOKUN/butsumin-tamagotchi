@@ -663,89 +663,99 @@ const syncStudentRecordToFirestore = async (record) => {
   }
 };
 
-const deleteStudentRecordFromFirestore = async (id) => {
-  if (!firebaseDb || !id) return;
-  await deleteDoc(doc(firebaseDb, 'students', id));
-  await deleteDoc(doc(firebaseDb, 'leaderboard', id));
-};
-
-const resizeImageFileToDataUrl = (file, maxSize = 320, quality = 0.88) =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('画像の読み込みに失敗しました'));
-    reader.onload = (e) => {
-      const img = new Image();
-      img.onerror = () => reject(new Error('画像形式が正しくありません'));
-      img.onload = () => {
-        const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.max(1, Math.round(img.width * scale));
-        canvas.height = Math.max(1, Math.round(img.height * scale));
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL('image/png', quality));
-      };
-      img.src = e.target.result;
-    };
-    reader.readAsDataURL(file);
-  });
-
-const PoopArt = ({ customImageUrl = '', size = 46 }) =>
-  customImageUrl ? (
-    <img src={customImageUrl} alt="うんち" style={{ width: size, height: size }} className="object-contain" />
-  ) : (
-    <span style={{ fontSize: Math.round(size * 0.78) }} className="leading-none select-none" role="img" aria-label="うんち">
-      💩
-    </span>
-  );
-
-const SickButsuminArt = ({ customImageUrl = '', size = 68 }) =>
-  customImageUrl ? (
-    <img src={customImageUrl} alt="風邪ぶつみん" style={{ width: size, height: size }} className="object-contain" />
-  ) : (
-    <span style={{ fontSize: Math.round(size * 0.72) }} className="leading-none select-none" role="img" aria-label="風邪">
-      🤒
-    </span>
-  );
-
-const GhostButsuminArt = ({ customImageUrl = '', size = 68 }) =>
-  customImageUrl ? (
-    <img src={customImageUrl} alt="おばけぶつみん" style={{ width: size, height: size }} className="object-contain" />
-  ) : (
-    <span style={{ fontSize: Math.round(size * 0.72) }} className="leading-none select-none" role="img" aria-label="おばけ">
-      👻
-    </span>
-  );
-
-const FoodItemArt = ({ food, size = 44 }) =>
-  food?.imageUrl ? (
-    <img src={food.imageUrl} alt={food.name} style={{ width: size, height: size }} className="object-contain rounded-lg" />
-  ) : (
-    <span style={{ fontSize: Math.round(size * 0.72) }} className="leading-none select-none" role="img" aria-label={food?.name || 'ごはん'}>
-      🍰
-    </span>
-  );
-
-const SecretButsuminArt = ({ secretChar, size = 72, locked = false }) => {
-  if (locked) {
+const PoopArt = ({ customImageUrl = '', size = 46 }) => {
+  const [imgError, setImgError] = useState(false);
+  const src = customImageUrl || './images/poop.png';
+  useEffect(() => {
+    setImgError(false);
+  }, [src]);
+  if (imgError) {
     return (
-      <div
-        style={{ width: size, height: size }}
-        className="rounded-2xl bg-slate-950 border border-slate-800 flex items-center justify-center text-slate-600 font-black text-2xl select-none"
-      >
-        ?
-      </div>
+      <span style={{ fontSize: Math.round(size * 0.78) }} className="leading-none select-none" role="img" aria-label="うんち">
+        💩
+      </span>
     );
   }
-  return secretChar?.imageUrl ? (
-    <img src={secretChar.imageUrl} alt={secretChar.name} style={{ width: size, height: size }} className="object-contain rounded-xl" />
-  ) : (
-    <div
+  return (
+    <img
+      src={src}
+      alt="うんち"
       style={{ width: size, height: size }}
-      className="rounded-2xl bg-gradient-to-br from-amber-400/25 to-yellow-500/25 border border-amber-400/50 flex items-center justify-center text-amber-300 select-none"
-    >
-      <Crown style={{ width: size * 0.5, height: size * 0.5 }} />
-    </div>
+      className="object-contain select-none"
+      onError={() => setImgError(true)}
+    />
+  );
+};
+
+const SickButsuminArt = ({ customImageUrl = '', size = 68 }) => {
+  const [imgError, setImgError] = useState(false);
+  const src = customImageUrl || './images/sick.png';
+  useEffect(() => {
+    setImgError(false);
+  }, [src]);
+  if (imgError) {
+    return (
+      <span style={{ fontSize: Math.round(size * 0.72) }} className="leading-none select-none" role="img" aria-label="風邪">
+        🤒
+      </span>
+    );
+  }
+  return (
+    <img
+      src={src}
+      alt="風邪ぶつみん"
+      style={{ width: size, height: size }}
+      className="object-contain select-none"
+      onError={() => setImgError(true)}
+    />
+  );
+};
+
+const GhostButsuminArt = ({ customImageUrl = '', size = 68 }) => {
+  const [imgError, setImgError] = useState(false);
+  const src = customImageUrl || './images/ghost.png';
+  useEffect(() => {
+    setImgError(false);
+  }, [src]);
+  if (imgError) {
+    return (
+      <span style={{ fontSize: Math.round(size * 0.72) }} className="leading-none select-none" role="img" aria-label="おばけ">
+        👻
+      </span>
+    );
+  }
+  return (
+    <img
+      src={src}
+      alt="おばけぶつみん"
+      style={{ width: size, height: size }}
+      className="object-contain select-none"
+      onError={() => setImgError(true)}
+    />
+  );
+};
+
+const FoodItemArt = ({ food, size = 44 }) => {
+  const [imgError, setImgError] = useState(false);
+  const src = food?.imageUrl || (food?.id ? `./images/${food.id}.png` : '');
+  useEffect(() => {
+    setImgError(false);
+  }, [src]);
+  if (!src || imgError) {
+    return (
+      <span style={{ fontSize: Math.round(size * 0.72) }} className="leading-none select-none" role="img" aria-label={food?.name || 'ごはん'}>
+        🍰
+      </span>
+    );
+  }
+  return (
+    <img
+      src={src}
+      alt={food?.name || 'ごはん'}
+      style={{ width: size, height: size }}
+      className="object-contain rounded-lg select-none"
+      onError={() => setImgError(true)}
+    />
   );
 };
 
