@@ -319,6 +319,15 @@ const getMonthKey = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 };
 
+const getWeekKey = () => {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  const day = d.getDay();
+  const diff = day === 0 ? -6 : 1 - day; // 月曜はじまり
+  d.setDate(d.getDate() + diff);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
 const getSchoolFiscalYear = () => {
   const d = new Date();
   return d.getMonth() + 1 >= 4 ? d.getFullYear() : d.getFullYear() - 1;
@@ -516,8 +525,10 @@ const sanitizeStudentRecord = (raw) => {
     nickname: String(raw.nickname || 'たまみん'),
     transferCode: normalizeTransferCode(raw.transferCode || ''),
     totalPoints: Math.max(0, Number(raw.totalPoints) || 0),
+    weeklyPoints: Math.max(0, Number(raw.weeklyPoints) || 0),
     monthlyPoints: Math.max(0, Number(raw.monthlyPoints) || 0),
     fiscalYearPoints: Math.max(0, Number(raw.fiscalYearPoints) || 0),
+    lastWeekKey: String(raw.lastWeekKey || ''),
     coins: Math.max(0, Number(raw.coins) || 0),
     totalCoinsEarned: Math.max(0, Number(raw.totalCoinsEarned) || 0),
     feedCount: Math.max(0, Number(raw.feedCount) || 0),
@@ -628,8 +639,10 @@ const syncStudentRecordToFirestore = async (record) => {
         grade: record.grade,
         nickname: record.nickname,
         totalPoints: record.totalPoints,
+        weeklyPoints: record.weeklyPoints || 0,
         monthlyPoints: record.monthlyPoints,
         fiscalYearPoints: record.fiscalYearPoints,
+        lastWeekKey: record.lastWeekKey || '',
         lastMonthKey: record.lastMonthKey,
         lastFiscalYearKey: record.lastFiscalYearKey,
         totalMinutes: record.totalMinutes,
@@ -3031,6 +3044,7 @@ function ButsuminStudyMain() {
   const currentFiscalYear = getSchoolFiscalYear();
   const currentFiscalYearKey = getFiscalYearKey();
   const currentMonthKey = getMonthKey();
+  const currentWeekKey = getWeekKey();
 
   const meRecord = useMemo(() => {
     if (!activeStudentId) return null;
@@ -3040,6 +3054,7 @@ function ButsuminStudyMain() {
     const todayKey = getDateKey(0);
     const yesterdayKey = getDateKey(-1);
 
+    const validWeeklyPoints = found.lastWeekKey === currentWeekKey ? found.weeklyPoints || 0 : 0;
     const validMonthlyPoints = found.lastMonthKey === currentMonthKey ? found.monthlyPoints : 0;
     const validFiscalYearPoints = found.lastFiscalYearKey === currentFiscalYearKey ? found.fiscalYearPoints : 0;
     const validTodayMinutes = found.lastStudyDate === todayKey ? found.todayMinutes : 0;
@@ -3053,15 +3068,19 @@ function ButsuminStudyMain() {
 
     return {
       ...found,
+      weeklyPoints: validWeeklyPoints,
       monthlyPoints: validMonthlyPoints,
       fiscalYearPoints: validFiscalYearPoints,
       todayMinutes: validTodayMinutes,
       streakDays: validStreakDays,
       longestStreakDays: validLongestStreak
     };
-  }, [allStudents, activeStudentId, currentMonthKey, currentFiscalYearKey]);
+  }, [allStudents, activeStudentId, currentWeekKey, currentMonthKey, currentFiscalYearKey]);
 
-  const careStatus = useMemo(() => evaluateCareCondition(meRecord, getDateKey(0)), [meRecord]);
+  const careStatus = useMemo(
+    () => evaluateCareCondition(meRecord, getDateKey(0)),
+    [meRecord]
+  );
 
   const equippedSecretObj = useMemo(() => {
     if (!meRecord || !meRecord.equippedSecretId) return null;
@@ -3125,7 +3144,7 @@ function ButsuminStudyMain() {
   const [secretUnlockCeremony, setSecretUnlockCeremony] = useState(null);
 
   // ランキングフィルター
-  const [rankingPeriod, setRankingPeriod] = useState('monthly');
+  const [rankingPeriod, setRankingPeriod] = useState('weekly');
   const [rankingGradeFilter, setRankingGradeFilter] = useState('all');
 
   // モーダル・通知・キャラクタータップ反応
@@ -3632,11 +3651,14 @@ function ButsuminStudyMain() {
     }
 
     const todayKey = getDateKey(0);
+    const weekKey = getWeekKey();
     const monthKey = getMonthKey();
     const fiscalKey = getFiscalYearKey();
 
     const prevTotalPoints = meRecord.totalPoints || 0;
     const newTotalPoints = prevTotalPoints + foodItem.growthPts;
+    const prevWeeklyPoints = meRecord.lastWeekKey === weekKey ? meRecord.weeklyPoints || 0 : 0;
+    const newWeeklyPoints = prevWeeklyPoints + foodItem.growthPts;
     const prevMonthlyPoints = meRecord.lastMonthKey === monthKey ? meRecord.monthlyPoints || 0 : 0;
     const newMonthlyPoints = prevMonthlyPoints + foodItem.growthPts;
     const prevFiscalPoints = meRecord.lastFiscalYearKey === fiscalKey ? meRecord.fiscalYearPoints || 0 : 0;
@@ -3680,8 +3702,10 @@ function ButsuminStudyMain() {
       feedCount: (meRecord.feedCount || 0) + 1,
       fullness: nextFullness,
       totalPoints: newTotalPoints,
+      weeklyPoints: newWeeklyPoints,
       monthlyPoints: newMonthlyPoints,
       fiscalYearPoints: newFiscalPoints,
+      lastWeekKey: weekKey,
       lastMonthKey: monthKey,
       lastFiscalYearKey: fiscalKey,
       level: nextProg.level,
@@ -4158,8 +4182,10 @@ function ButsuminStudyMain() {
       baselineHolidayMinutes: holidayTotalMins,
       registeredAt: Date.now(),
       totalPoints: 0,
+      weeklyPoints: 0,
       monthlyPoints: 0,
       fiscalYearPoints: 0,
+      lastWeekKey: getWeekKey(),
       lastMonthKey: getMonthKey(),
       lastFiscalYearKey: getFiscalYearKey(),
       coins: 5,
@@ -4361,6 +4387,7 @@ function ButsuminStudyMain() {
 
       const todayKey = getDateKey(0);
       const yesterdayKey = getDateKey(-1);
+      const weekKey = getWeekKey();
       const monthKey = getMonthKey();
       const fiscalKey = getFiscalYearKey();
 
@@ -4403,6 +4430,8 @@ function ButsuminStudyMain() {
 
       const prevTotalPoints = meRecord.totalPoints || 0;
       const newTotalPoints = prevTotalPoints + gainedPoints;
+      const prevWeeklyPoints = meRecord.lastWeekKey === weekKey ? meRecord.weeklyPoints || 0 : 0;
+      const newWeeklyPoints = prevWeeklyPoints + gainedPoints;
       const prevMonthlyPoints = meRecord.lastMonthKey === monthKey ? meRecord.monthlyPoints || 0 : 0;
       const newMonthlyPoints = prevMonthlyPoints + gainedPoints;
       const prevFiscalPoints = meRecord.lastFiscalYearKey === fiscalKey ? meRecord.fiscalYearPoints || 0 : 0;
@@ -4445,8 +4474,10 @@ function ButsuminStudyMain() {
 
       upsertStudent(meRecord.id, {
         totalPoints: newTotalPoints,
+        weeklyPoints: newWeeklyPoints,
         monthlyPoints: newMonthlyPoints,
         fiscalYearPoints: newFiscalPoints,
+        lastWeekKey: weekKey,
         lastMonthKey: monthKey,
         lastFiscalYearKey: fiscalKey,
         coins: newCoinsBalance,
@@ -4600,6 +4631,7 @@ function ButsuminStudyMain() {
     const actualReduceMins = Math.min(currentTotalMins, reduceMins);
     const todayKey = getDateKey(0);
     const yesterdayKey = getDateKey(-1);
+    const weekKey = getWeekKey();
     const monthKey = getMonthKey();
     const fiscalKey = getFiscalYearKey();
 
@@ -4630,6 +4662,8 @@ function ButsuminStudyMain() {
     const totalDeductCoins = timeMilestoneDeductCoins + streakDeductCoins;
 
     const newTotalPoints = Math.max(0, (meRecord.totalPoints || 0) - baseDeductPts);
+    const prevWeekly = meRecord.lastWeekKey === weekKey ? meRecord.weeklyPoints || 0 : 0;
+    const newWeeklyPoints = Math.max(0, prevWeekly - baseDeductPts);
     const prevMonthly = meRecord.lastMonthKey === monthKey ? meRecord.monthlyPoints || 0 : 0;
     const newMonthlyPoints = Math.max(0, prevMonthly - baseDeductPts);
     const prevFiscal = meRecord.lastFiscalYearKey === fiscalKey ? meRecord.fiscalYearPoints || 0 : 0;
@@ -4662,9 +4696,11 @@ function ButsuminStudyMain() {
       totalMinutes: Math.max(0, currentTotalMins - actualReduceMins),
       todayMinutes: newTodayMins,
       totalPoints: newTotalPoints,
+      weeklyPoints: newWeeklyPoints,
       monthlyPoints: newMonthlyPoints,
       fiscalYearPoints: newFiscalPoints,
       coins: newCoins,
+      lastWeekKey: weekKey,
       lastMonthKey: monthKey,
       lastFiscalYearKey: fiscalKey,
       lastStreakAchievedDate: nextStreakAchievedDate,
@@ -4790,14 +4826,21 @@ function ButsuminStudyMain() {
 
   // [FIX 2] setAllStudents の updater 関数から syncStudentRecordToFirestore の副作用を完全に分離
   const handleAdminResetPeriod = (periodType) => {
-    const label = periodType === 'monthly' ? '月間ポイント' : `${currentFiscalYear}年度ポイント`;
+    const label =
+      periodType === 'weekly'
+        ? '週間ポイント'
+        : periodType === 'monthly'
+        ? '月間ポイント'
+        : `${currentFiscalYear}年度ポイント`;
     setConfirmAction({
       title: `${label}の一括リセット`,
       message: `全生徒の「${label}」のみを0ptにリセットしますか？`,
       onConfirm: async () => {
         const nowTs = Date.now();
         const patchObj =
-          periodType === 'monthly'
+          periodType === 'weekly'
+            ? { weeklyPoints: 0, lastWeekKey: currentWeekKey, updatedAt: nowTs }
+            : periodType === 'monthly'
             ? { monthlyPoints: 0, lastMonthKey: currentMonthKey, updatedAt: nowTs }
             : { fiscalYearPoints: 0, lastFiscalYearKey: currentFiscalYearKey, updatedAt: nowTs };
 
@@ -4945,6 +4988,7 @@ function ButsuminStudyMain() {
   // ==========================================
   const dailyStreakGoalMins = appConfig.economy.dailyStreakGoalMinutes;
   const totalPoints = meRecord ? meRecord.totalPoints || 0 : 0;
+  const weeklyPoints = meRecord ? meRecord.weeklyPoints || 0 : 0;
   const monthlyPoints = meRecord ? meRecord.monthlyPoints || 0 : 0;
   const fiscalYearPoints = meRecord ? meRecord.fiscalYearPoints || 0 : 0;
   const currentCoins = meRecord ? meRecord.coins || 0 : 0;
@@ -5025,10 +5069,17 @@ function ButsuminStudyMain() {
       .filter((s) => s && s.nickname)
       .filter((s) => (rankingGradeFilter === 'all' ? true : s.grade === rankingGradeFilter))
       .map((s) => {
+        const validWeekly = s.lastWeekKey === currentWeekKey ? s.weeklyPoints || 0 : 0;
         const validMonthly = s.lastMonthKey === currentMonthKey ? s.monthlyPoints || 0 : 0;
         const validFiscal = s.lastFiscalYearKey === currentFiscalYearKey ? s.fiscalYearPoints || 0 : 0;
         const displayPoints =
-          rankingPeriod === 'monthly' ? validMonthly : rankingPeriod === 'fiscalYear' ? validFiscal : s.totalPoints || 0;
+          rankingPeriod === 'weekly'
+            ? validWeekly
+            : rankingPeriod === 'monthly'
+            ? validMonthly
+            : rankingPeriod === 'fiscalYear'
+            ? validFiscal
+            : s.totalPoints || 0;
         const stProg = getProgressionByPoints(s.totalPoints || 0, resolvedStages);
         const stCare = evaluateCareCondition(s, todayKey);
         const stEquippedSecret =
@@ -5055,7 +5106,7 @@ function ButsuminStudyMain() {
       .sort((a, b) =>
         b.displayPoints !== a.displayPoints ? b.displayPoints - a.displayPoints : (b.totalMinutes || 0) - (a.totalMinutes || 0)
       );
-  }, [allStudents, rankingGradeFilter, rankingPeriod, currentMonthKey, currentFiscalYearKey, resolvedStages, stageMap, allSecretCharacters]);
+  }, [allStudents, rankingGradeFilter, rankingPeriod, currentWeekKey, currentMonthKey, currentFiscalYearKey, resolvedStages, stageMap, allSecretCharacters]);
 
   const myRank = useMemo(() => {
     if (!meRecord) return null;
@@ -5064,11 +5115,11 @@ function ButsuminStudyMain() {
   }, [rankingList, meRecord]);
 
   const mySelectedPeriodPoints = useMemo(() => {
+    if (rankingPeriod === 'weekly') return weeklyPoints;
     if (rankingPeriod === 'monthly') return monthlyPoints;
     if (rankingPeriod === 'fiscalYear') return fiscalYearPoints;
     return totalPoints;
-  }, [rankingPeriod, monthlyPoints, fiscalYearPoints, totalPoints]);
-
+  }, [rankingPeriod, weeklyPoints, monthlyPoints, fiscalYearPoints, totalPoints]);
   const filteredAdminStudents = useMemo(() => {
     const q = adminSearchQuery.trim().toLowerCase();
     const list = allStudents.filter((st) => {
@@ -6728,25 +6779,26 @@ function ButsuminStudyMain() {
          ========================================== */}
       {activeTab === 'ranking' && (
         <main className="flex-1 min-h-0 overflow-y-auto w-full px-2.5 pt-3 pb-4 space-y-3">
-          <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-slate-900 border border-slate-800">
+          <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-slate-900 border border-slate-800">
             {[
+              { id: 'weekly', label: '週間', sub: '今週' },
               { id: 'monthly', label: '月間', sub: `${new Date().getMonth() + 1}月` },
               { id: 'fiscalYear', label: '年度', sub: `${currentFiscalYear}年度` },
-              { id: 'total', label: '総合', sub: '全期間累計' }
+              { id: 'total', label: '総合', sub: '全期間' }
             ].map((tab) => {
               const active = rankingPeriod === tab.id;
               return (
                 <button
                   key={tab.id}
                   onClick={() => setRankingPeriod(tab.id)}
-                  className={`py-2 px-2 rounded-xl text-xs font-extrabold transition flex flex-col items-center justify-center ${
+                  className={`py-2 px-1 rounded-xl text-xs font-extrabold transition flex flex-col items-center justify-center ${
                     active
                       ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md border border-blue-400/40'
                       : 'text-slate-400'
                   }`}
                 >
-                  <span>{tab.label}ランキング</span>
-                  <span className={`text-[10px] font-bold ${active ? 'text-lime-300' : 'text-slate-500'}`}>{tab.sub}</span>
+                  <span>{tab.label}</span>
+                  <span className={`text-[9px] font-bold ${active ? 'text-lime-300' : 'text-slate-500'}`}>{tab.sub}</span>
                 </button>
               );
             })}
@@ -7503,18 +7555,24 @@ function ButsuminStudyMain() {
 
               <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-2.5">
                 <h3 className="text-sm font-bold text-white">期間別・年度末メンテナンス</h3>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    onClick={() => handleAdminResetPeriod('weekly')}
+                    className="py-2.5 px-2 rounded-2xl bg-lime-600/25 border border-lime-500/40 text-lime-200 font-extrabold text-[11px]"
+                  >
+                    週間ptリセット
+                  </button>
                   <button
                     onClick={() => handleAdminResetPeriod('monthly')}
-                    className="py-2.5 px-3 rounded-2xl bg-amber-600/25 border border-amber-500/40 text-amber-200 font-extrabold text-xs"
+                    className="py-2.5 px-2 rounded-2xl bg-amber-600/25 border border-amber-500/40 text-amber-200 font-extrabold text-[11px]"
                   >
-                    月間pt一括リセット
+                    月間ptリセット
                   </button>
                   <button
                     onClick={() => handleAdminResetPeriod('fiscalYear')}
-                    className="py-2.5 px-3 rounded-2xl bg-sky-600/25 border border-sky-500/40 text-sky-200 font-extrabold text-xs"
+                    className="py-2.5 px-2 rounded-2xl bg-sky-600/25 border border-sky-500/40 text-sky-200 font-extrabold text-[11px]"
                   >
-                    {currentFiscalYear}年度pt一括リセット
+                    年度ptリセット
                   </button>
                 </div>
                 <button
@@ -8018,9 +8076,6 @@ function ButsuminStudyMain() {
           >
             <BookOpen className="w-4 h-4" />
             <span className="text-[11px] font-bold">図鑑</span>
-            {myUnlockedSecretIds.length > 0 && (
-              <span className="absolute top-1.5 right-5 w-2 h-2 rounded-full bg-amber-400" />
-            )}
           </button>
 
           <button
