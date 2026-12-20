@@ -303,7 +303,8 @@ const DEFAULT_EVOLUTION_STAGES = (() => {
 const getRequiredPointsForLevel = (level) => {
   const lv = Math.max(1, Math.min(MAX_LEVEL, Math.floor(Number(level) || 1)));
   if (lv <= 1) return 0;
-  return Math.round(12 * (lv - 1) + 2.2 * Math.pow(lv - 1, 2));
+  // 1日2時間(120pt) × 365日 = 43,800pt を目安に、Lv.100(第30形態)で約1年到達に調整
+  return Math.round(18 * (lv - 1) + 4.29 * Math.pow(lv - 1, 2));
 };
 
 const FINAL_STAGE_POINTS = getRequiredPointsForLevel(MAX_LEVEL);
