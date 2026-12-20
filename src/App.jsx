@@ -3678,6 +3678,149 @@ function ButsuminStudyMain() {
     }
   }, []);
 
+  // 着せ替え（通常形態・最新形態へ戻す）
+  const handleEquipNormalStage = useCallback(
+    (stageNumberOrNull) => {
+      if (!meRecord) return;
+      if (stageNumberOrNull === null || stageNumberOrNull === undefined) {
+        upsertStudent(meRecord.id, { equippedStageNumber: null, equippedSecretId: '' });
+        showToast('最新の進化形態に戻しました！', 'success');
+        return;
+      }
+      const targetNum = Math.floor(Number(stageNumberOrNull));
+      const maxUnlocked = Math.max(1, meRecord.highestStage || 1);
+      if (targetNum < 1 || targetNum > maxUnlocked) {
+        showToast('まだ開放されていない形態です', 'error');
+        return;
+      }
+      upsertStudent(meRecord.id, { equippedStageNumber: targetNum, equippedSecretId: '' });
+      const st = stageMap.get(targetNum);
+      showToast(`「${st ? st.name : `第${targetNum}形態`}」に着せ替えました！`, 'success');
+    },
+    [meRecord, stageMap, upsertStudent, showToast]
+  );
+
+  // 着せ替え（シークレットキャラ・解除）
+  const handleEquipSecretCharacter = useCallback(
+    (secretId) => {
+      if (!meRecord) return;
+      if (!secretId) {
+        upsertStudent(meRecord.id, { equippedSecretId: '' });
+        showToast('通常形態の表示に戻しました', 'info');
+        return;
+      }
+      const unlocked = Array.isArray(meRecord.unlockedSecretIds) ? meRecord.unlockedSecretIds : [];
+      if (!unlocked.includes(secretId)) {
+        showToast('まだ解放されていないシークレットです', 'error');
+        return;
+      }
+      const sc = (appConfig.secretCharacters || []).find((item) => item.id === secretId);
+      upsertStudent(meRecord.id, { equippedSecretId: secretId, equippedStageNumber: null });
+      showToast(`「${sc ? sc.name : 'シークレットぶつみん'}」に着せ替えました！`, 'success');
+    },
+    [meRecord, appConfig.secretCharacters, upsertStudent, showToast]
+  );
+
+  // 合言葉でシークレットキャラ解放
+  const handleRedeemSecretForCard = useCallback(
+    (e, secretObj) => {
+      e.preventDefault();
+      if (!meRecord || !secretObj) return;
+      const inputRaw = secretPasscodeInputs[secretObj.id] || '';
+      const normalized = normalizeSecretPasscode(inputRaw);
+      if (!normalized) {
+        setSecretPasscodeErrors((prev) => ({ ...prev, [secretObj.id]: '合言葉を入力してください' }));
+        return;
+      }
+      if (secretObj.isActive === false) {
+        setSecretPasscodeErrors((prev) => ({ ...prev, [secretObj.id]: 'このイベントは現在受付停止中です' }));
+        return;
+      }
+      if (normalized !== normalizeSecretPasscode(secretObj.passcode)) {
+        setSecretPasscodeErrors((prev) => ({ ...prev, [secretObj.id]: '合言葉が違います' }));
+        return;
+      }
+      const prevUnlocked = Array.isArray(meRecord.unlockedSecretIds) ? meRecord.unlockedSecretIds : [];
+      if (prevUnlocked.includes(secretObj.id)) {
+        showToast('すでに解放済みです', 'info');
+        return;
+      }
+      const bonusCoins = Math.max(0, Number(secretObj.bonusCoins) || 0);
+      const secLog = sanitizeStudyLog({
+        id: `log_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        timestamp: Date.now(),
+        dateKey: getDateKey(0),
+        type: 'secret',
+        mode: 'stopwatch',
+        minutes: 0,
+        points: 0,
+        basePoints: 0,
+        coinsEarned: bonusCoins,
+        note: `シークレット「${secretObj.name}」解放${bonusCoins > 0 ? ` (+${bonusCoins}コイン)` : ''}`
+      });
+      upsertStudent(meRecord.id, {
+        unlockedSecretIds: [...prevUnlocked, secretObj.id],
+        coins: (meRecord.coins || 0) + bonusCoins,
+        totalCoinsEarned: (meRecord.totalCoinsEarned || 0) + bonusCoins,
+        studyLogs: [secLog, ...(meRecord.studyLogs || [])].slice(0, 100)
+      });
+      setSecretPasscodeInputs((prev) => ({ ...prev, [secretObj.id]: '' }));
+      setSecretPasscodeErrors((prev) => ({ ...prev, [secretObj.id]: '' }));
+      setSecretUnlockCeremony({ secretChar: secretObj, bonusCoins });
+    },
+    [meRecord, secretPasscodeInputs, upsertStudent, showToast]
+  );
+
+  // お掃除（うんちを片付ける）
+  const handleCleanPoop = useCallback(() => {
+    if (!meRecord) return;
+    const todayKey = getDateKey(0);
+    const careLog = sanitizeStudyLog({
+      id: `log_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: Date.now(),
+      dateKey: todayKey,
+      type: 'care',
+      mode: 'stopwatch',
+      minutes: 0,
+      points: 0,
+      basePoints: 0,
+      coinsEarned: 0,
+      note: 'お掃除をしてキレイにした！'
+    });
+    upsertStudent(meRecord.id, {
+      poopCleanedDate: todayKey,
+      studyLogs: [careLog, ...(meRecord.studyLogs || [])].slice(0, 100)
+    });
+    setHomeSpeechBubble('ピカピカになったよ！ありがとう♪');
+    setTimeout(() => setHomeSpeechBubble(''), 3200);
+    showToast('お掃除をしてお部屋がキレイになりました！', 'success');
+  }, [meRecord, upsertStudent, showToast]);
+
+  // 風邪・おばけからの回復（「これから頑張る！」）
+  const handleReviveFromCondition = useCallback(() => {
+    if (!meRecord) return;
+    const todayKey = getDateKey(0);
+    const careLog = sanitizeStudyLog({
+      id: `log_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: Date.now(),
+      dateKey: todayKey,
+      type: 'care',
+      mode: 'stopwatch',
+      minutes: 0,
+      points: 0,
+      basePoints: 0,
+      coinsEarned: 0,
+      note: '「これから頑張る！」で元気に復活！'
+    });
+    upsertStudent(meRecord.id, {
+      revivedDate: todayKey,
+      studyLogs: [careLog, ...(meRecord.studyLogs || [])].slice(0, 100)
+    });
+    setHomeSpeechBubble('やったー！元気いっぱいになったよ！一緒に頑張ろう！');
+    setTimeout(() => setHomeSpeechBubble(''), 3500);
+    showToast('ぶつみんが元の姿に回復しました！', 'success');
+  }, [meRecord, upsertStudent, showToast]);
+
   const openQuickGoalEditor = () => {
     if (!meRecord) return;
     setQuickTargetSchoolInput(meRecord.targetSchool || '');
@@ -7811,6 +7954,7 @@ function ButsuminStudyMain() {
                         value={sc.name}
                         onChange={(e) => handleUpdateSecretCharacterField(sc.id, 'name', e.target.value)}
                         maxLength={32}
+                        placeholder="キャラ名"
                         className="w-full px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white font-extrabold"
                       />
                       <input
@@ -7818,8 +7962,51 @@ function ButsuminStudyMain() {
                         value={sc.eventTitle}
                         onChange={(e) => handleUpdateSecretCharacterField(sc.id, 'eventTitle', e.target.value)}
                         maxLength={32}
+                        placeholder="イベント名"
                         className="w-full px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-cyan-200 font-bold"
                       />
+                    </div>
+
+                    <div className="space-y-2">
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-400 mb-1">
+                          未解放時のヒント
+                        </label>
+                        <input
+                          type="text"
+                          value={sc.hint || ''}
+                          onChange={(e) => handleUpdateSecretCharacterField(sc.id, 'hint', e.target.value)}
+                          placeholder="例：イベント参加時に先生に合言葉を聞いてみよう！"
+                          maxLength={120}
+                          className="w-full px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-[11px] text-slate-200"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold text-amber-300 mb-1">
+                          解放時のメッセージ
+                        </label>
+                        <input
+                          type="text"
+                          value={sc.unlockMessage || ''}
+                          onChange={(e) => handleUpdateSecretCharacterField(sc.id, 'unlockMessage', e.target.value)}
+                          placeholder="例：合言葉が共鳴し、特別なシークレットぶつみんが仲間になった！"
+                          maxLength={160}
+                          className="w-full px-2.5 py-1.5 rounded-xl bg-slate-950 border border-amber-400/35 text-[11px] text-amber-100"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold text-cyan-300 mb-1">
+                          図鑑の説明文
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={sc.desc || ''}
+                          onChange={(e) => handleUpdateSecretCharacterField(sc.id, 'desc', e.target.value)}
+                          placeholder="このシークレットキャラの説明を入力..."
+                          maxLength={240}
+                          className="w-full px-2.5 py-1.5 rounded-xl bg-slate-950 border border-cyan-500/35 text-[11px] text-slate-200 resize-none"
+                        />
+                      </div>
                     </div>
                   </div>
                 ))
@@ -8382,6 +8569,35 @@ function ButsuminStudyMain() {
                       />
                     </label>
                   </div>
+
+                  <div className="space-y-1.5 pt-1 border-t border-slate-800/80">
+                    <div>
+                      <label className="block text-[10px] font-bold text-lime-300 mb-0.5">
+                        進化時メッセージ
+                      </label>
+                      <input
+                        type="text"
+                        value={stage.evoMsg || ''}
+                        onChange={(e) => handleUpdateStageOverride(stage.stageNumber, { evoMsg: e.target.value })}
+                        placeholder="進化したときに表示するメッセージ..."
+                        maxLength={160}
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-lime-400/30 text-[11px] text-lime-100"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-cyan-300 mb-0.5">
+                        図鑑の説明文
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={stage.desc || ''}
+                        onChange={(e) => handleUpdateStageOverride(stage.stageNumber, { desc: e.target.value })}
+                        placeholder="この形態の説明文を入力..."
+                        maxLength={240}
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-cyan-500/30 text-[11px] text-slate-200 resize-none"
+                      />
+                    </div>
+                  </div>
                 </div>
               ))}
             </div>
@@ -8504,6 +8720,59 @@ function ButsuminStudyMain() {
             showToast(`「${name}」を図鑑のシークレット枠に登録しました！`, 'success');
           }}
         />
+      )}
+
+      {selectedDexStage && (
+        <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-gradient-to-b from-blue-950 via-slate-900 to-slate-950 border-2 border-cyan-400/50 rounded-3xl p-6 shadow-2xl text-center relative space-y-3.5">
+            <button
+              type="button"
+              onClick={() => setSelectedDexStageNum(null)}
+              className="absolute top-4 right-4 p-2 rounded-full bg-slate-800/80 text-slate-300 hover:text-white"
+            >
+              <X className="w-4 h-4" />
+            </button>
+            <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-blue-500/20 border border-blue-400/40 text-blue-200 text-xs font-black">
+              No.{String(selectedDexStage.stageNumber).padStart(2, '0')} • Lv.{selectedDexStage.unlockLevel}
+            </span>
+            <h3 className="text-xl font-black text-white">{selectedDexStage.name}</h3>
+            <div className="flex justify-center py-2">
+              <ButsuminArt
+                stageNumber={selectedDexStage.stageNumber}
+                size={165}
+                animate={true}
+                customImageUrl={selectedDexStage.customImageUrl || null}
+              />
+            </div>
+            <div className="bg-slate-950/80 rounded-2xl p-4 border border-slate-800 text-left space-y-2">
+              <p className="text-xs font-extrabold text-lime-300 leading-relaxed">「{selectedDexStage.evoMsg}」</p>
+              <p className="text-xs text-slate-200 leading-relaxed">{selectedDexStage.desc}</p>
+            </div>
+            {!equippedSecretObj && homePartnerDisplay.stageNumber === selectedDexStage.stageNumber ? (
+              <button
+                type="button"
+                onClick={() => setSelectedDexStageNum(null)}
+                className="w-full py-3 rounded-2xl bg-slate-800 text-lime-300 font-extrabold text-xs"
+              >
+                現在ホーム画面に表示中
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  handleEquipNormalStage(
+                    selectedDexStage.stageNumber === currentStage.stageNumber ? null : selectedDexStage.stageNumber
+                  );
+                  setSelectedDexStageNum(null);
+                }}
+                className="w-full py-3 rounded-2xl bg-gradient-to-r from-cyan-400 to-lime-400 text-slate-950 font-black text-xs shadow-lg flex items-center justify-center gap-1.5"
+              >
+                <Shirt className="w-4 h-4" />
+                <span>ホーム画面のパートナーに着せ替える</span>
+              </button>
+            )}
+          </div>
+        </div>
       )}
 
       {selectedSecretDetailObj && (
