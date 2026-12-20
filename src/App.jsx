@@ -1361,7 +1361,7 @@ const StudyRecordChart = ({
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-sm font-extrabold text-white flex items-center gap-1.5">
           <BarChart3 className="w-4 h-4 text-cyan-400" />
-          <span>勉強きろくグラフ</span>
+          <span>勉強記録グラフ</span>
         </h3>
         <span className="text-[10px] font-bold text-amber-300 bg-amber-500/15 border border-amber-400/30 px-2 py-0.5 rounded-full">
           {activeDays}日 きろく
@@ -1449,38 +1449,30 @@ const StudyRecordChart = ({
       )}
 
       {/* 合計・1日平均 */}
-      <div className="grid grid-cols-2 gap-2">
+      <div className={`grid gap-2 ${range === 'today' ? 'grid-cols-1' : 'grid-cols-2'}`}>
         <div className="rounded-2xl bg-slate-950/80 border border-slate-800 px-3 py-2">
           <span className="text-[10px] font-bold text-slate-400 block">
             {range === 'today' ? '今日の勉強時間' : '合計勉強時間'}
           </span>
           <span className="text-sm font-black text-white">{formatMinutes(totalMinutes)}</span>
         </div>
-        <div className="rounded-2xl bg-slate-950/80 border border-slate-800 px-3 py-2">
-          <span className="text-[10px] font-bold text-cyan-300 block">
-            {range === 'today' ? '今日の目標まで' : '1日平均'}
-          </span>
-          <span className="text-sm font-black text-lime-400">
-            {range === 'today'
-              ? totalMinutes >= dailyStreakGoalMins
-                ? '達成済！'
-                : `あと${dailyStreakGoalMins - totalMinutes}分`
-              : formatMinutes(averageValue)}
-          </span>
-        </div>
+        {range !== 'today' && (
+          <div className="rounded-2xl bg-slate-950/80 border border-slate-800 px-3 py-2">
+            <span className="text-[10px] font-bold text-cyan-300 block">1日平均</span>
+            <span className="text-sm font-black text-lime-400">{formatMinutes(averageValue)}</span>
+          </div>
+        )}
       </div>
 
       {/* 選択中のバー詳細 */}
-      <div className="min-h-[26px] flex items-center justify-center">
-        {activeItem ? (
+      {activeItem && (
+        <div className="min-h-[26px] flex items-center justify-center">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-800 border border-slate-700 text-[11px] font-bold text-white">
             <span>{activeItem.fullLabel}：</span>
             <span className="text-lime-300 font-black">{formatMinutes(activeItem.value)}</span>
           </div>
-        ) : (
-          <span className="text-[10px] font-bold text-slate-500">バーをタップすると詳細を表示します</span>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* 棒グラフ本体 */}
       <div className="bg-slate-950/80 border border-slate-800 rounded-2xl pt-3 pb-2 px-2 overflow-hidden">
@@ -6561,60 +6553,44 @@ function ButsuminStudyMain() {
           TAB 2: マイ記録
          ========================================== */}
       {activeTab === 'history' && (
-        <main className="flex-1 min-h-0 overflow-y-auto w-full px-2.5 pt-3 pb-4 space-y-3.5">
-          <div className="bg-gradient-to-br from-blue-950 via-slate-900 to-slate-900 border border-blue-500/30 rounded-3xl p-4 shadow-xl space-y-3">
+        <main className="flex-1 min-h-0 overflow-y-auto w-full px-2.5 pt-2.5 pb-4 space-y-3">
+          <div className="bg-gradient-to-br from-blue-950 via-slate-900 to-slate-900 border border-blue-500/30 rounded-2xl p-3 shadow-lg space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <h2 className="text-lg font-extrabold text-white flex items-center gap-2">
-                  <History className="w-5 h-5 text-lime-400 shrink-0" />
-                  <span>マイ学習記録</span>
-                </h2>
+              <div className="min-w-0 flex items-center gap-1.5">
+                <History className="w-4 h-4 text-lime-400 shrink-0" />
+                <h2 className="text-sm font-extrabold text-white shrink-0">マイ学習記録</h2>
                 <button
                   type="button"
                   onClick={openProfileEditor}
-                  className="text-xs text-slate-300 hover:text-lime-300 mt-0.5 flex items-center gap-1 transition"
+                  className="text-[10px] text-slate-300 hover:text-lime-300 flex items-center gap-0.5 truncate transition"
                 >
-                  <span>
-                    {meRecord.grade}・パートナー「<strong className="text-white">{meRecord.nickname}</strong>」
+                  <span className="truncate">
+                    {meRecord.grade}・<strong className="text-white">{meRecord.nickname}</strong>
                   </span>
-                  <Edit3 className="w-3 h-3 text-slate-400" />
+                  <Edit3 className="w-2.5 h-2.5 text-slate-400 shrink-0" />
                 </button>
               </div>
-              <div className="px-3 py-1.5 rounded-2xl bg-slate-950/70 border border-slate-800 text-right shrink-0">
-                <span className="text-[10px] text-slate-400 block">Lv.{currentLevel} / 100</span>
-                <span className="text-xs font-black text-lime-400">
-                  第{currentStage.stageNumber}形態 {currentStage.name}
-                </span>
+              <div className="px-2 py-0.5 rounded-xl bg-slate-950/75 border border-slate-800 text-[10px] font-black text-lime-400 shrink-0 whitespace-nowrap">
+                Lv.{currentLevel} • 第{currentStage.stageNumber}形態
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5">
-              <div className="bg-slate-950/75 border border-slate-800 rounded-2xl p-3">
-                <span className="text-[11px] font-bold text-slate-400 block">累計自習時間</span>
-                <span className="text-lg font-black text-white mt-0.5 block">{formatMinutes(totalMinutes)}</span>
+            <div className="grid grid-cols-3 gap-1.5">
+              <div className="bg-slate-950/75 border border-slate-800 rounded-xl px-2 py-1.5">
+                <span className="text-[9px] font-bold text-slate-400 block leading-none">累計自習</span>
+                <span className="text-xs font-black text-white mt-0.5 block truncate">{formatMinutes(totalMinutes)}</span>
               </div>
-              <div className="bg-slate-950/75 border border-slate-800 rounded-2xl p-3">
-                <span className="text-[11px] font-bold text-slate-400 block">累計成長ポイント</span>
-                <span className="text-lg font-black text-lime-400 mt-0.5 block">
-                  {formatPoints(totalPoints)} <span className="text-xs">pt</span>
+              <div className="bg-slate-950/75 border border-slate-800 rounded-xl px-2 py-1.5">
+                <span className="text-[9px] font-bold text-slate-400 block leading-none">累計成長pt</span>
+                <span className="text-xs font-black text-lime-400 mt-0.5 block truncate">
+                  {formatPoints(totalPoints)}pt
                 </span>
               </div>
-              <div className="bg-slate-950/75 border border-slate-800 rounded-2xl p-3">
-                <span className="text-[11px] font-bold text-slate-400 block">ぶつみんコイン / ごはん</span>
-                <span className="text-base font-black text-amber-300 mt-0.5 flex items-center gap-1">
-                  <Coins className="w-4 h-4 text-amber-400 shrink-0" />
-                  <span>
-                    {currentCoins}枚 <span className="text-xs text-slate-400 font-bold">/ {feedCount}回</span>
-                  </span>
-                </span>
-              </div>
-              <div className="bg-slate-950/75 border border-slate-800 rounded-2xl p-3">
-                <span className="text-[11px] font-bold text-slate-400 block">連続達成（現在 / 最長）</span>
-                <span className="text-base font-black text-orange-400 mt-0.5 flex items-center gap-1">
-                  <Flame className="w-4 h-4 shrink-0" />
-                  <span>
-                    {streakDays}日 <span className="text-xs text-slate-400 font-bold">/ 最長{longestStreakDays}日</span>
-                  </span>
+              <div className="bg-slate-950/75 border border-slate-800 rounded-xl px-2 py-1.5">
+                <span className="text-[9px] font-bold text-slate-400 block leading-none">連続2時間</span>
+                <span className="text-xs font-black text-orange-400 mt-0.5 flex items-center gap-0.5 truncate">
+                  <Flame className="w-3 h-3 shrink-0" />
+                  <span className="truncate">{streakDays}日</span>
                 </span>
               </div>
             </div>
