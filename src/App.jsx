@@ -5021,6 +5021,12 @@ function ButsuminStudyMain() {
     [appConfig.secretCharacters]
   );
 
+  // 実在するシークレットキャラIDのみをカウント（削除済みIDによる 1/0 表示を防止）
+  const validUnlockedSecretIds = useMemo(() => {
+    const activeIds = new Set(allSecretCharacters.map((sc) => sc.id));
+    return myUnlockedSecretIds.filter((id) => activeIds.has(id));
+  }, [myUnlockedSecretIds, allSecretCharacters]);
+
   const isDailyGoalAchieved = todayMinutes >= dailyStreakGoalMins;
   const remainingToDailyStreakMins = Math.max(0, dailyStreakGoalMins - todayMinutes);
   const isSleepWarningOver8h = elapsedSeconds >= SLEEP_CHECK_THRESHOLD_SECONDS;
@@ -6570,7 +6576,7 @@ function ButsuminStudyMain() {
               >
                 <Crown className="w-3.5 h-3.5" />
                 <span>
-                  シークレット ({myUnlockedSecretIds.length}/{allSecretCharacters.length})
+                  シークレット ({validUnlockedSecretIds.length}/{allSecretCharacters.length})
                 </span>
               </button>
             </div>
