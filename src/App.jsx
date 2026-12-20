@@ -5741,6 +5741,21 @@ function ButsuminStudyMain() {
               <span className="hidden sm:inline">{cloudSyncStatus === 'synced' ? '同期済' : 'ローカル'}</span>
             </span>
 
+            <button
+              type="button"
+              onClick={() => setActiveTab(activeTab === 'manual' ? 'timer' : 'manual')}
+              aria-label="説明書"
+              title="全機能の説明書を開く"
+              className={`px-2 py-1 rounded-xl border text-[10px] font-extrabold flex items-center gap-1 transition ${
+                activeTab === 'manual'
+                  ? 'bg-cyan-400 text-slate-950 border-cyan-300 shadow'
+                  : 'bg-slate-900 hover:bg-slate-800 border-cyan-500/35 text-cyan-200'
+              }`}
+            >
+              <HelpCircle className="w-3 h-3 shrink-0" />
+              <span>説明書</span>
+            </button>
+
             {!isRunning && myOverallRank && (
               <button
                 onClick={() => setActiveTab('ranking')}
@@ -6663,13 +6678,34 @@ function ButsuminStudyMain() {
                                 : 'ストップウォッチ'}
                             </span>
                             {log.type === 'study' && (
-                              <span
-                                className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold border ${
-                                  getSubjectMeta(log.subject).badge
-                                }`}
-                              >
-                                {getSubjectMeta(log.subject).label}
-                              </span>
+                              <div className="inline-flex items-center gap-1">
+                                <select
+                                  aria-label="教科を変更"
+                                  value={log.subject || ''}
+                                  onChange={(e) => handleUpdateLogSubject(log.id, e.target.value)}
+                                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold border cursor-pointer focus:outline-none ${
+                                    getSubjectMeta(log.subject).badge
+                                  }`}
+                                >
+                                  <option value="" className="bg-slate-900 text-slate-200">
+                                    未分類
+                                  </option>
+                                  {SUBJECT_OPTIONS.map((opt) => (
+                                    <option key={opt.id} value={opt.id} className="bg-slate-900 text-slate-200">
+                                      {opt.label}
+                                    </option>
+                                  ))}
+                                </select>
+                                {log.minutes > 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openSplitLogModal(log)}
+                                    className="px-1.5 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-extrabold text-cyan-300 transition"
+                                  >
+                                    分割
+                                  </button>
+                                )}
+                              </div>
                             )}
                             <span className="text-[11px] text-slate-400 font-bold">{formatDateTimeJp(log.timestamp)}</span>
                           </div>
@@ -6748,6 +6784,80 @@ function ButsuminStudyMain() {
               </button>
             </div>
           </div>
+        </main>
+      )}
+
+      {/* ==========================================
+          説明書画面（全機能ガイド）
+         ========================================== */}
+      {activeTab === 'manual' && (
+        <main className="flex-1 min-h-0 overflow-y-auto w-full px-2.5 pt-3 pb-4 space-y-3">
+          <div className="bg-gradient-to-br from-cyan-950 via-slate-900 to-slate-900 border border-cyan-400/40 rounded-3xl p-4 shadow-xl flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-black text-white flex items-center gap-1.5">
+                <HelpCircle className="w-5 h-5 text-cyan-300" />
+                <span>ぶつみんたまごっち 〜たまみん〜 説明書</span>
+              </h2>
+              <p className="text-[11px] text-cyan-200/90 mt-0.5">
+                タイマー・教科記録・お世話・図鑑・ランキング・連携の全機能ガイド
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveTab('timer')}
+              className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-extrabold text-slate-200 shrink-0"
+            >
+              戻る
+            </button>
+          </div>
+
+          <section className="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-2 text-xs text-slate-200 leading-relaxed">
+            <h3 className="text-sm font-black text-lime-400">1. ホーム画面・目標設定・お知らせ</h3>
+            <ul className="list-disc pl-4 space-y-1 text-[11px]">
+              <li>上部の<strong>志望校・今月の目標</strong>をタップすると、いつでも編集できます（学習中も確認可能）。</li>
+              <li>管理者からの<strong>お知らせバナー</strong>はタップで全文表示、<code>×</code> で非表示にできます。</li>
+              <li><strong>ボーナスタイム</strong>発動中は残り時間が表示され、獲得成長ptに倍率が適用されます。</li>
+              <li>ヘッダーの<strong>同期済 / ローカル</strong>はクラウド保存状態を示します。</li>
+            </ul>
+          </section>
+
+          <section className="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-2 text-xs text-slate-200 leading-relaxed">
+            <h3 className="text-sm font-black text-cyan-300">2. タイマー・教科選択・寝落ち減算</h3>
+            <ul className="list-disc pl-4 space-y-1 text-[11px]">
+              <li><strong>5教科＋その他</strong>は任意選択です（再タップで解除。未選択のまま記録すると<strong>未分類</strong>になります）。</li>
+              <li><strong>ストップウォッチ</strong>と<strong>カウントダウン</strong>を切り替えられ、カウントダウン中は <code>-5分</code> <code>+5分</code> <code>+15分</code> <code>+30分</code> で調整できます。</li>
+              <li><strong>1分＝成長pt</strong>（1分未満は記録されません）。連続<strong>12時間</strong>を超えた計測は自動無効化されます。</li>
+              <li>止め忘れたときは<strong>寝落ち減算</strong>から時間を差し引けます。</li>
+            </ul>
+          </section>
+
+          <section className="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-2 text-xs text-slate-200 leading-relaxed">
+            <h3 className="text-sm font-black text-amber-300">3. コイン・ごはんショップ・お掃除＆体調管理</h3>
+            <ul className="list-disc pl-4 space-y-1 text-[11px]">
+              <li>1日の合計学習時間の達成や、連続達成（1日目標分以上）で<strong>ぶつみんコイン</strong>を獲得できます。</li>
+              <li><strong>ごはん</strong>ボタンからショップを開き、コインでおやつをあげると成長ptが増えます。</li>
+              <li>しばらく自習しないと<strong>うんち</strong>が出現し、放置が続くと<strong>風邪</strong>→<strong>おばけ</strong>に変化します。<strong>お掃除</strong>と<strong>これから頑張る！</strong>の両方（または自習記録）で元に戻ります。</li>
+            </ul>
+          </section>
+
+          <section className="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-2 text-xs text-slate-200 leading-relaxed">
+            <h3 className="text-sm font-black text-purple-300">4. マイ記録・教科別グラフ・振り分け</h3>
+            <ul className="list-disc pl-4 space-y-1 text-[11px]">
+              <li><strong>今日・1週間・1ヶ月・1年・全期間・期間指定</strong>で勉強記録グラフと<strong>教科別の勉強時間</strong>が連動します。</li>
+              <li>未分類がある場合は<strong>振り分ける</strong>ボタンから、教科変更や<strong>分割</strong>（時間を分けて複数教科へ配分）ができます。</li>
+              <li><strong>自習・お世話・イベント履歴</strong>は最新5件を表示し、<strong>もっと見る</strong>で全件展開できます。</li>
+              <li>最下部の<strong>引き継ぎコード</strong>を別端末で入力するとデータを共有できます。</li>
+            </ul>
+          </section>
+
+          <section className="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-2 text-xs text-slate-200 leading-relaxed">
+            <h3 className="text-sm font-black text-yellow-300">5. 図鑑（通常30形態・シークレット）・ランキング</h3>
+            <ul className="list-disc pl-4 space-y-1 text-[11px]">
+              <li><strong>通常進化</strong>はLv.1〜Lv.100・全30形態。開放済みの姿はタップしてホーム画面に着せ替えできます。</li>
+              <li><strong>シークレット</strong>はイベントの<strong>合言葉</strong>を入力すると限定キャラと特典コインが解放されます。</li>
+              <li><strong>ランキング</strong>は週間・月間・年度・総合と学年別フィルターで確認できます。</li>
+            </ul>
+          </section>
         </main>
       )}
 
