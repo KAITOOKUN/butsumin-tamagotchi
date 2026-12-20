@@ -356,6 +356,15 @@ const getSchoolFiscalYear = () => {
 
 const getFiscalYearKey = () => `FY${getSchoolFiscalYear()}`;
 
+const getAdvancedGrade = (baseGrade, baseFiscalYear, currentFiscalYear = getSchoolFiscalYear()) => {
+  const normalized = normalizeGrade(baseGrade);
+  const diff = Math.max(0, (Number(currentFiscalYear) || 0) - (Number(baseFiscalYear) || Number(currentFiscalYear) || 0));
+  if (diff <= 0) return normalized;
+  const idx = GRADE_OPTIONS.indexOf(normalized);
+  if (idx < 0) return normalized;
+  return GRADE_OPTIONS[Math.min(GRADE_OPTIONS.length - 1, idx + diff)];
+};
+
 const formatClock = (totalSeconds) => {
   const s = Math.max(0, Math.floor(Number(totalSeconds) || 0));
   const h = Math.floor(s / 3600);
@@ -556,10 +565,13 @@ const sanitizeSecretCharacter = (sc, index = 1) => ({
 
 const sanitizeStudentRecord = (raw) => {
   if (!raw || typeof raw !== 'object' || !raw.id) return null;
+  const fy = getSchoolFiscalYear();
   return {
     ...raw,
     id: String(raw.id),
     grade: normalizeGrade(raw.grade),
+    gradeBaseFiscalYear: Number(raw.gradeBaseFiscalYear) || fy,
+    classUpdatedFiscalYear: Number(raw.classUpdatedFiscalYear) || fy,
     classNum: String(raw.classNum || '1組'),
     studentNumber: String(raw.studentNumber || '1'),
     fullName: String(raw.fullName || ''),
@@ -603,7 +615,8 @@ const sanitizeAppConfig = (raw = {}) => ({
   eggCeremonyText: { ...DEFAULT_EGG_CEREMONY_TEXT, ...(raw.eggCeremonyText || {}) },
   announcements: Array.isArray(raw.announcements) ? raw.announcements : [],
   bonusTime: raw.bonusTime || { isActive: false, multiplier: 2, startTimeMs: 0, endTimeMs: 0, durationMinutes: 60 },
-  stageOverrides: raw.stageOverrides && typeof raw.stageOverrides === 'object' ? raw.stageOverrides : {}
+  stageOverrides: raw.stageOverrides && typeof raw.stageOverrides === 'object' ? raw.stageOverrides : {},
+  requireClassUpdateFiscalYear: Number(raw.requireClassUpdateFiscalYear) || 0
 });
 
 const readActiveStudentId = () => {
@@ -2491,6 +2504,7 @@ const AdminStudentFullEditorModal = ({
     onSaveFull({
       registeredAt: resolvedRegisteredAt,
       grade: normalizeGrade(form.grade),
+      gradeBaseFiscalYear: getSchoolFiscalYear(),
       classNum: String(form.classNum || '1組').trim() || '1組',
       studentNumber: String(form.studentNumber || '1').trim() || '1',
       fullName: form.fullName.trim() || '未設定',
@@ -3331,6 +3345,7 @@ function ButsuminStudyMain() {
 
     return {
       ...found,
+      grade: getAdvancedGrade(found.grade, found.gradeBaseFiscalYear || currentFiscalYear, currentFiscalYear),
       weeklyPoints: validWeeklyPoints,
       monthlyPoints: validMonthlyPoints,
       fiscalYearPoints: validFiscalYearPoints,
@@ -3338,8 +3353,7 @@ function ButsuminStudyMain() {
       streakDays: validStreakDays,
       longestStreakDays: validLongestStreak
     };
-  }, [allStudents, activeStudentId, currentWeekKey, currentMonthKey, currentFiscalYearKey]);
-
+  }, [allStudents, activeStudentId, currentWeekKey, currentMonthKey, currentFiscalYearKey, currentFiscalYear]);
   const careStatus = useMemo(
     () => evaluateCareCondition(meRecord, getDateKey(0)),
     [meRecord]
@@ -3394,7 +3408,22 @@ function ButsuminStudyMain() {
   const [editTargetSchool, setEditTargetSchool] = useState('');
   const [editMonthlyGoal, setEditMonthlyGoal] = useState('');
 
-  // ナビゲーションタブ ('timer' | 'history' | 'dex' | 'ranking' | 'admin')
+  // 新年度クラス・出席番号 変更要求モーダル
+  const [promptClassNum, setPromptClassNum] = useState('1組');
+  const [promptStudentNumber, setPromptStudentNumber] = useState('1');
+  const needsClassUpdate = Boolean(
+    meRecord &&
+    appConfig.requireClassUpdateFiscalYear === currentFiscalYear &&
+    (meRecord.classUpdatedFiscalYear || 0) < currentFiscalYear
+  );
+  useEffect(() => {
+    if (needsClassUpdate && meRecord) {
+      setPromptClassNum(meRecord.classNum || '1組');
+      setPromptStudentNumber(String(meRecord.studentNumber || '1'));
+    }
+  }, [needsClassUpdate, meRecord]);
+
+  // メインタブ・デジタルサイネージ状態
   const [activeTab, setActiveTab] = useState('timer');
   const [isSignageMode, setIsSignageMode] = useState(() => {
     try {
@@ -4595,6 +4624,8 @@ function ButsuminStudyMain() {
       registeredAt: nowTs,
       transferCode: newCode,
       grade: normalizeGrade(regGrade),
+      gradeBaseFiscalYear: currentFiscalYear,
+      classUpdatedFiscalYear: currentFiscalYear,
       classNum: regClassNum,
       studentNumber: String(regNumber || '1').trim() || '1',
       fullName: cleanFullName,
@@ -4709,7 +4740,8 @@ function ButsuminStudyMain() {
       return;
     }
     upsertStudent(meRecord.id, {
-      grade: editGrade,
+      grade: normalizeGrade(editGrade),
+      gradeBaseFiscalYear: currentFiscalYear,
       classNum: editClassNum,
       studentNumber: String(editNumber).trim(),
       fullName: editFullName.trim(),
@@ -4719,6 +4751,17 @@ function ButsuminStudyMain() {
     });
     setShowProfileModal(false);
     showToast('プロフィールを更新しました', 'success');
+  };
+
+  const handleConfirmClassUpdate = (e) => {
+    e.preventDefault();
+    if (!meRecord) return;
+    upsertStudent(meRecord.id, {
+      classNum: promptClassNum,
+      studentNumber: String(promptStudentNumber || '1').trim(),
+      classUpdatedFiscalYear: currentFiscalYear
+    });
+    showToast(`${currentFiscalYear}年度のクラス・出席番号を更新しました！`, 'success');
   };
 
   // ==========================================
@@ -5260,29 +5303,46 @@ function ButsuminStudyMain() {
 
   const handleAdminDeleteStudent = (student) => {
     if (!student || !student.id) return;
-    setConfirmAction({
-      title: '生徒アカウントの削除',
-      message: `「${student.grade} ${student.classNum} ${student.studentNumber}番 ${student.fullName}（${student.nickname}）」のデータを完全に削除しますか？`,
-      onConfirm: async () => {
-        const targetId = student.id;
-        setAllStudents((prev) => {
-          const next = prev.filter((s) => s && s.id !== targetId);
-          writeStudentsToLocal(next);
-          return next;
-        });
-        if (targetId === activeStudentId) {
-          writeActiveStudentId('');
-          setActiveStudentId('');
-        }
-        setConfirmAction(null);
+    const studentLabel = `「${student.grade} ${student.classNum} ${student.studentNumber}番 ${student.fullName}（${student.nickname}）」`;
 
-        try {
-          await deleteStudentRecordFromFirestore(targetId);
-          showToast('生徒データとランキング情報を完全に削除しました', 'info');
-        } catch (err) {
-          console.error('Firestore delete error:', err);
-          showToast('端末内からは削除しましたが、クラウド側の削除に失敗しました', 'error');
-        }
+    const executeDelete = async () => {
+      const targetId = student.id;
+      setAllStudents((prev) => {
+        const next = prev.filter((s) => s && s.id !== targetId);
+        writeStudentsToLocal(next);
+        return next;
+      });
+      if (targetId === activeStudentId) {
+        writeActiveStudentId('');
+        setActiveStudentId('');
+      }
+      setConfirmAction(null);
+
+      try {
+        await deleteStudentRecordFromFirestore(targetId);
+        showToast('生徒データとランキング情報を完全に削除しました', 'info');
+      } catch (err) {
+        console.error('Firestore delete error:', err);
+        showToast('端末内からは削除しましたが、クラウド側の削除に失敗しました', 'error');
+      }
+    };
+
+    // 3段階確認（Step 1 → Step 2 → Step 3）
+    setConfirmAction({
+      title: '【確認 1/3】生徒アカウントの削除',
+      message: `${studentLabel} のデータを削除しようとしています。本当に進みますか？`,
+      onConfirm: () => {
+        setConfirmAction({
+          title: '【確認 2/3】データは復元できません',
+          message: `${studentLabel} の自習時間・ポイント・コイン・図鑑・履歴がすべて完全に消去されます。間違いありませんか？`,
+          onConfirm: () => {
+            setConfirmAction({
+              title: '【最終確認 3/3】完全削除の実行',
+              message: `これが最後の確認です。${studentLabel} を完全に削除します。よろしいですか？`,
+              onConfirm: executeDelete
+            });
+          }
+        });
       }
     });
   };
@@ -5861,17 +5921,19 @@ function ButsuminStudyMain() {
 
                 <div className="grid grid-cols-3 gap-2">
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-400 mb-1">学年</label>
-                    <select
-                      value={regGrade}
-                      onChange={(e) => setRegGrade(e.target.value)}
-                      className="w-full px-2 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm font-bold"
-                    >
-                      {GRADE_OPTIONS.map((g) => (
-                        <option key={g} value={g}>{g}</option>
-                      ))}
-                    </select>
-                  </div>
+                  <label className="block text-[11px] font-bold text-slate-400 mb-1">
+                    学年 <span className="text-[10px] text-cyan-300 font-bold">（4月に自動進級）</span>
+                  </label>
+                  <select
+                    value={regGrade}
+                    onChange={(e) => setRegGrade(e.target.value)}
+                    className="w-full px-2 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm font-bold"
+                  >
+                    {GRADE_OPTIONS.map((g) => (
+                      <option key={g} value={g}>{g}</option>
+                    ))}
+                  </select>
+                </div>
 
                   <div>
                     <label className="block text-[11px] font-bold text-slate-400 mb-1">組</label>
@@ -8295,6 +8357,35 @@ function ButsuminStudyMain() {
                 <span>サイネージ表示（ランキングのみ全画面）</span>
               </button>
 
+              <button
+                type="button"
+                onClick={() => {
+                  const isCurrentlyRequired = appConfig.requireClassUpdateFiscalYear === currentFiscalYear;
+                  persistAppConfig({
+                    ...appConfig,
+                    requireClassUpdateFiscalYear: isCurrentlyRequired ? 0 : currentFiscalYear
+                  });
+                  showToast(
+                    isCurrentlyRequired
+                      ? 'クラス・番号の変更要求を解除しました'
+                      : `${currentFiscalYear}年度のクラス・番号変更画面を生徒に表示するようにしました`,
+                    isCurrentlyRequired ? 'info' : 'success'
+                  );
+                }}
+                className={`w-full py-3 px-3 rounded-2xl font-black text-xs shadow-lg flex items-center justify-center gap-1.5 transition border ${
+                  appConfig.requireClassUpdateFiscalYear === currentFiscalYear
+                    ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
+                    : 'bg-slate-900 border-cyan-500/40 text-cyan-300 hover:bg-slate-800'
+                }`}
+              >
+                <RefreshCw className="w-4 h-4" />
+                <span>
+                  {appConfig.requireClassUpdateFiscalYear === currentFiscalYear
+                    ? `新年度クラス・番号の変更要求中（解除する）`
+                    : `生徒に新年度（${currentFiscalYear}年度）のクラス・番号変更を要求`}
+                </span>
+              </button>
+
               <div className="bg-slate-900 border border-slate-800 rounded-3xl p-3.5 space-y-2.5">
                 <div className="relative">
                   <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -8302,45 +8393,40 @@ function ButsuminStudyMain() {
                     type="text"
                     value={adminSearchQuery}
                     onChange={(e) => setAdminSearchQuery(e.target.value)}
-                    placeholder="引き継ぎコード・学年・本名・ぶつみん名で検索..."
-                    className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500"
+                    placeholder="氏名・ぶつみん名・コード・志望校で検索..."
+                    className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white placeholder-slate-500"
                   />
                 </div>
-                <div className="flex items-center gap-2 text-[11px]">
-                  <div className="flex items-center gap-1.5 flex-1 min-w-0">
-                    <span className="text-slate-400 font-bold shrink-0">学年:</span>
-                    <select
-                      value={adminGradeFilter}
-                      onChange={(e) => setAdminGradeFilter(e.target.value)}
-                      className="flex-1 min-w-0 px-2 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white"
-                    >
-                      <option value="all">全学年</option>
-                      {GRADE_OPTIONS.map((g) => (
-                        <option key={g} value={g}>{g}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="flex items-center gap-1.5 flex-1 min-w-0">
-                    <span className="text-slate-400 font-bold shrink-0">組:</span>
-                    <select
-                      value={adminClassFilter}
-                      onChange={(e) => setAdminClassFilter(e.target.value)}
-                      className="flex-1 min-w-0 px-2 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white"
-                    >
-                      <option value="all">全組</option>
-                      {[...Array(10)].map((_, i) => (
-                        <option key={i + 1} value={`${i + 1}組`}>{i + 1}組</option>
-                      ))}
-                    </select>
-                  </div>
-                  {(adminGradeFilter !== 'all' || adminClassFilter !== 'all') && (
+                <div className="flex items-center gap-2 flex-wrap">
+                  <select
+                    value={adminGradeFilter}
+                    onChange={(e) => setAdminGradeFilter(e.target.value)}
+                    className="flex-1 min-w-[90px] px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white"
+                  >
+                    <option value="all">全学年</option>
+                    {GRADE_OPTIONS.map((g) => (
+                      <option key={g} value={g}>{g}</option>
+                    ))}
+                  </select>
+                  <select
+                    value={adminClassFilter}
+                    onChange={(e) => setAdminClassFilter(e.target.value)}
+                    className="flex-1 min-w-[90px] px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white"
+                  >
+                    <option value="all">全組</option>
+                    {[...Array(10)].map((_, i) => (
+                      <option key={i + 1} value={`${i + 1}組`}>{i + 1}組</option>
+                    ))}
+                  </select>
+                  {(adminGradeFilter !== 'all' || adminClassFilter !== 'all' || adminSearchQuery) && (
                     <button
                       type="button"
                       onClick={() => {
                         setAdminGradeFilter('all');
                         setAdminClassFilter('all');
+                        setAdminSearchQuery('');
                       }}
-                      className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-bold text-slate-300 shrink-0"
+                      className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-slate-300"
                     >
                       解除
                     </button>
@@ -8435,36 +8521,6 @@ function ButsuminStudyMain() {
                     );
                   })}
                 </div>
-              </div>
-
-              <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-2.5">
-                <h3 className="text-sm font-bold text-white">期間別・年度末メンテナンス</h3>
-                <div className="grid grid-cols-3 gap-2">
-                  <button
-                    onClick={() => handleAdminResetPeriod('weekly')}
-                    className="py-2.5 px-2 rounded-2xl bg-lime-600/25 border border-lime-500/40 text-lime-200 font-extrabold text-[11px]"
-                  >
-                    週間ptリセット
-                  </button>
-                  <button
-                    onClick={() => handleAdminResetPeriod('monthly')}
-                    className="py-2.5 px-2 rounded-2xl bg-amber-600/25 border border-amber-500/40 text-amber-200 font-extrabold text-[11px]"
-                  >
-                    月間ptリセット
-                  </button>
-                  <button
-                    onClick={() => handleAdminResetPeriod('fiscalYear')}
-                    className="py-2.5 px-2 rounded-2xl bg-sky-600/25 border border-sky-500/40 text-sky-200 font-extrabold text-[11px]"
-                  >
-                    年度ptリセット
-                  </button>
-                </div>
-                <button
-                  onClick={handleAdminResetAll}
-                  className="w-full py-3 rounded-2xl bg-rose-600 text-white font-extrabold text-xs"
-                >
-                  全データ一括初期化
-                </button>
               </div>
             </>
           )}
@@ -10157,44 +10213,58 @@ function ButsuminStudyMain() {
               <button type="submit" className="w-full py-3 rounded-2xl bg-lime-400 text-slate-950 font-extrabold text-sm">
                 変更を保存する
               </button>
+              <p className="text-[10px] text-slate-400 text-center">
+                ※学年は毎年4月に自動で進級します。間違えた場合はここからも変更できます。
+              </p>
             </form>
           </div>
         </div>
       )}
 
-      {showAdminLoginModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-xs bg-slate-900 border border-slate-700 rounded-3xl p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-extrabold text-white flex items-center gap-2">
-                <Key className="w-4 h-4 text-rose-400" />
-                <span>管理者認証</span>
-              </h3>
-              <button
-                onClick={() => {
-                  setShowAdminLoginModal(false);
-                  setAdminPasswordInput('');
-                  setAdminLoginError('');
-                }}
-                className="text-slate-400 hover:text-white"
-              >
-                <X className="w-5 h-5" />
-              </button>
+      {needsClassUpdate && (
+        <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-slate-900 border-2 border-cyan-400/60 rounded-3xl p-6 shadow-2xl space-y-4">
+            <div className="text-center space-y-1">
+              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 text-xs font-black">
+                {currentFiscalYear}年度 新クラス登録
+              </span>
+              <h3 className="text-lg font-black text-white pt-1">クラスと出席番号を更新してください</h3>
+              <p className="text-xs text-slate-300">
+                現在の学年：<strong className="text-lime-400">{meRecord.grade}</strong>（4月に自動進級しました）
+              </p>
             </div>
-            <form onSubmit={handleAdminLogin} className="space-y-3">
-              <input
-                type="password"
-                inputMode="numeric"
-                maxLength={12}
-                value={adminPasswordInput}
-                onChange={(e) => setAdminPasswordInput(e.target.value)}
-                placeholder="••••••"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-center tracking-widest font-bold"
-                autoFocus
-              />
-              {adminLoginError && <p className="text-xs text-rose-400 font-bold">{adminLoginError}</p>}
-              <button type="submit" className="w-full py-3 rounded-xl bg-rose-600 text-white font-extrabold text-sm">
-                ログイン
+            <form onSubmit={handleConfirmClassUpdate} className="space-y-3">
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-400 mb-1">新しい組</label>
+                  <select
+                    value={promptClassNum}
+                    onChange={(e) => setPromptClassNum(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm font-bold"
+                  >
+                    {[...Array(10)].map((_, i) => (
+                      <option key={i + 1} value={`${i + 1}組`}>{i + 1}組</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-400 mb-1">新しい出席番号</label>
+                  <select
+                    value={promptStudentNumber}
+                    onChange={(e) => setPromptStudentNumber(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm font-bold"
+                  >
+                    {[...Array(45)].map((_, i) => (
+                      <option key={i + 1} value={String(i + 1)}>{i + 1}番</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <button
+                type="submit"
+                className="w-full py-3 rounded-2xl bg-gradient-to-r from-cyan-400 to-lime-400 text-slate-950 font-black text-sm shadow-lg"
+              >
+                このクラス・番号で確定する
               </button>
             </form>
           </div>
@@ -10223,6 +10293,56 @@ function ButsuminStudyMain() {
                 実行する
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {showAdminLoginModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-xs bg-slate-900 border-2 border-rose-500/50 rounded-3xl p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-extrabold text-white flex items-center gap-2">
+                <Key className="w-5 h-5 text-rose-400" />
+                <span>管理者ログイン</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAdminLoginModal(false);
+                  setAdminPasswordInput('');
+                  setAdminLoginError('');
+                }}
+                className="p-1.5 rounded-full bg-slate-800 text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleAdminLogin} className="space-y-3">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-400 mb-1">管理者パスワード</label>
+                <input
+                  type="password"
+                  value={adminPasswordInput}
+                  onChange={(e) => {
+                    setAdminPasswordInput(e.target.value);
+                    if (adminLoginError) setAdminLoginError('');
+                  }}
+                  placeholder="パスワードを入力"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-rose-500/40 text-white text-center font-mono text-base font-black tracking-widest placeholder-slate-600"
+                  autoFocus
+                  required
+                />
+                {adminLoginError && (
+                  <p className="text-[11px] text-rose-400 font-bold mt-1.5 text-center">{adminLoginError}</p>
+                )}
+              </div>
+              <button
+                type="submit"
+                className="w-full py-3 rounded-2xl bg-gradient-to-r from-rose-500 to-amber-500 text-white font-extrabold text-sm shadow-lg"
+              >
+                ログイン
+              </button>
+            </form>
           </div>
         </div>
       )}
