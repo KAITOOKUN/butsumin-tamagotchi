@@ -596,6 +596,8 @@ const sanitizeStudentRecord = (raw) => {
     unlockedSecretIds: Array.isArray(raw.unlockedSecretIds) ? raw.unlockedSecretIds : [],
     equippedSecretId: String(raw.equippedSecretId || ''),
     equippedStageNumber: raw.equippedStageNumber ?? null,
+    isStudying: Boolean(raw.isStudying),
+    studyingUpdatedAt: Number(raw.studyingUpdatedAt) || 0,
     studyLogs: Array.isArray(raw.studyLogs) ? raw.studyLogs.map(sanitizeStudyLog).filter(Boolean) : [],
     dailyMinutesMap: raw.dailyMinutesMap && typeof raw.dailyMinutesMap === 'object' ? raw.dailyMinutesMap : {}
   };
@@ -3685,20 +3687,38 @@ function ButsuminStudyMain() {
 
   // 勉強中（タイマー稼働中）のみランキングに緑色の点を表示するためのプレゼンス送信
   useEffect(() => {
-    if (!firebaseDb || !activeStudentId || !authUid) return;
+    if (!activeStudentId) return;
+
+    const applyLocalStudyingState = (studyingNow) => {
+      const ts = studyingNow ? Date.now() : 0;
+      setAllStudents((prev) => {
+        const next = prev.map((s) =>
+          s && s.id === activeStudentId
+            ? { ...s, isStudying: studyingNow, studyingUpdatedAt: ts }
+            : s
+        );
+        allStudentsRef.current = next;
+        writeStudentsToLocal(next);
+        return next;
+      });
+    };
 
     if (!isRunning) {
-      syncStudyingPresenceToFirestore(activeStudentId, false);
+      applyLocalStudyingState(false);
+      if (firebaseDb && authUid) syncStudyingPresenceToFirestore(activeStudentId, false);
       return;
     }
 
-    syncStudyingPresenceToFirestore(activeStudentId, true);
+    applyLocalStudyingState(true);
+    if (firebaseDb && authUid) syncStudyingPresenceToFirestore(activeStudentId, true);
+
     const heartbeatId = setInterval(() => {
-      syncStudyingPresenceToFirestore(activeStudentId, true);
+      applyLocalStudyingState(true);
+      if (firebaseDb && authUid) syncStudyingPresenceToFirestore(activeStudentId, true);
     }, 120000); // 2分ごとに更新（無料枠節約）
 
     const handleBeforeUnload = () => {
-      syncStudyingPresenceToFirestore(activeStudentId, false);
+      if (firebaseDb && authUid) syncStudyingPresenceToFirestore(activeStudentId, false);
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
 
