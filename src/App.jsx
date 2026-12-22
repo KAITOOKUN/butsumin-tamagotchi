@@ -709,15 +709,20 @@ const syncAppConfigToFirestore = async (cfg) => {
 
 const syncStudentRecordToFirestore = async (record) => {
   if (!firebaseDb || !record?.id) return { ok: false, error: 'Firebase未初期化' };
+  const normalizedTransferCode = normalizeTransferCode(record.transferCode || '');
+  const normalizedRecord = {
+    ...record,
+    transferCode: normalizedTransferCode
+  };
   try {
-    await setDoc(doc(firebaseDb, 'students', record.id), record, { merge: true });
+    await setDoc(doc(firebaseDb, 'students', record.id), normalizedRecord, { merge: true });
     await setDoc(
       doc(firebaseDb, 'leaderboard', record.id),
       {
         id: record.id,
         grade: record.grade,
         nickname: record.nickname,
-        transferCode: normalizeTransferCode(record.transferCode || ''),
+        transferCode: normalizedTransferCode,
         totalPoints: record.totalPoints,
         weeklyPoints: record.weeklyPoints || 0,
         monthlyPoints: record.monthlyPoints,
@@ -4678,7 +4683,7 @@ function ButsuminStudyMain() {
     }
 
     let matched = allStudents.find((s) => s && normalizeTransferCode(s.transferCode) === normalized);
-    let lastLookupError = '';
+    let lastErrorCode = '';
 
     if (!matched && firebaseDb) {
       setIsLinkingRemote(true);
@@ -4693,10 +4698,11 @@ function ButsuminStudyMain() {
             const snap = await getDocs(q);
             if (!snap.empty) {
               const docSnap = snap.docs[0];
-              return sanitizeStudentRecord({ ...docSnap.data(), id: docSnap.id });
+              const data = docSnap.data() || {};
+              return sanitizeStudentRecord({ ...data, id: String(data.id || docSnap.id) });
             }
           } catch (err) {
-            lastLookupError = err?.code || err?.message || '';
+            lastErrorCode = err?.code || err?.message || lastErrorCode;
             console.warn(`Firestore ${colName} where query failed:`, err);
           }
 
@@ -4706,14 +4712,14 @@ function ButsuminStudyMain() {
             allSnap.forEach((docSnap) => {
               if (found) return;
               const data = docSnap.data() || {};
-              const candidateCode = normalizeTransferCode(data.transferCode || '');
-              if (candidateCode === normalized) {
-                found = sanitizeStudentRecord({ ...data, id: docSnap.id, transferCode: candidateCode });
+              const candidate = sanitizeStudentRecord({ ...data, id: String(data.id || docSnap.id) });
+              if (candidate && normalizeTransferCode(candidate.transferCode) === normalized) {
+                found = candidate;
               }
             });
             return found;
           } catch (err) {
-            lastLookupError = err?.code || err?.message || '';
+            lastErrorCode = err?.code || err?.message || lastErrorCode;
             console.warn(`Firestore ${colName} scan failed:`, err);
             return null;
           }
@@ -4722,6 +4728,13 @@ function ButsuminStudyMain() {
         matched = (await findInCollection('students')) || (await findInCollection('leaderboard'));
 
         if (matched) {
+          const ensuredCode = normalizeTransferCode(matched.transferCode) || normalized;
+          const hydratedRecord = sanitizeStudentRecord({
+            ...matched,
+            transferCode: ensuredCode
+          });
+          matched = hydratedRecord || matched;
+
           setAllStudents((prev) => {
             const next = [...prev.filter((s) => s && s.id !== matched.id), matched];
             allStudentsRef.current = next;
@@ -4730,7 +4743,7 @@ function ButsuminStudyMain() {
           });
         }
       } catch (err) {
-        lastLookupError = err?.code || err?.message || '';
+        lastErrorCode = err?.code || err?.message || lastErrorCode;
         console.warn('Firestore transfer code query failed:', err);
       } finally {
         setIsLinkingRemote(false);
@@ -4738,9 +4751,9 @@ function ButsuminStudyMain() {
     }
 
     if (!matched) {
-      const detail = lastLookupError ? `（通信エラー: ${lastLookupError}）` : '';
+      const detail = lastErrorCode ? `（通信エラー: ${lastErrorCode}）` : '';
       setLinkErrorMsg(
-        `一致する引き継ぎコードが見つかりません${detail}。コード発行元の端末で「マイ記録」を開き、クラウド同期済か確認してください。`
+        `一致する引き継ぎコードが見つかりません${detail}。元端末で一度プロフィール保存または学習記録をしてクラウド同期（緑の雲）を完了させてください。`
       );
       return;
     }
