@@ -4684,22 +4684,37 @@ function ButsuminStudyMain() {
         if (firebaseAuth && !firebaseAuth.currentUser) {
           await signInAnonymously(firebaseAuth);
         }
-        const q = query(collection(firebaseDb, 'students'), where('transferCode', '==', normalized));
-        const snap = await getDocs(q);
-        if (!snap.empty) {
-          const docSnap = snap.docs[0];
-          matched = sanitizeStudentRecord({ ...docSnap.data(), id: docSnap.id });
-        } else {
-          // 空白・記号違いや大文字小文字ズレに備えてフォールバック照合
-          const allSnap = await getDocs(collection(firebaseDb, 'students'));
-          allSnap.forEach((docSnap) => {
-            if (matched) return;
-            const candidate = sanitizeStudentRecord({ ...docSnap.data(), id: docSnap.id });
-            if (candidate && normalizeTransferCode(candidate.transferCode) === normalized) {
-              matched = candidate;
+
+        const findInCollection = async (colName) => {
+          try {
+            const q = query(collection(firebaseDb, colName), where('transferCode', '==', normalized));
+            const snap = await getDocs(q);
+            if (!snap.empty) {
+              const docSnap = snap.docs[0];
+              return sanitizeStudentRecord({ ...docSnap.data(), id: docSnap.id });
             }
-          });
-        }
+          } catch (err) {
+            console.warn(`Firestore ${colName} where query failed:`, err);
+          }
+
+          try {
+            const allSnap = await getDocs(collection(firebaseDb, colName));
+            let found = null;
+            allSnap.forEach((docSnap) => {
+              if (found) return;
+              const candidate = sanitizeStudentRecord({ ...docSnap.data(), id: docSnap.id });
+              if (candidate && normalizeTransferCode(candidate.transferCode) === normalized) {
+                found = candidate;
+              }
+            });
+            return found;
+          } catch (err) {
+            console.warn(`Firestore ${colName} scan failed:`, err);
+            return null;
+          }
+        };
+
+        matched = (await findInCollection('students')) || (await findInCollection('leaderboard'));
 
         if (matched) {
           setAllStudents((prev) => {
@@ -4717,7 +4732,7 @@ function ButsuminStudyMain() {
     }
 
     if (!matched) {
-      setLinkErrorMsg('一致する引き継ぎコードが見つかりません。ハイフンや英数字を確認してください。');
+      setLinkErrorMsg('一致する引き継ぎコードが見つかりません。コード発行元の端末でクラウド同期済（緑の雲）か確認してください。');
       return;
     }
 
