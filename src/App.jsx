@@ -4685,17 +4685,23 @@ function ButsuminStudyMain() {
     let matched = allStudents.find((s) => s && normalizeTransferCode(s.transferCode) === normalized);
     let lastErrorCode = '';
 
+    const withTimeout = (promise, ms = 5000) =>
+      Promise.race([
+        promise,
+        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms))
+      ]);
+
     if (!matched && firebaseDb) {
       setIsLinkingRemote(true);
       try {
         if (firebaseAuth && !firebaseAuth.currentUser) {
-          await signInAnonymously(firebaseAuth);
+          await withTimeout(signInAnonymously(firebaseAuth), 4000);
         }
 
         const findInCollection = async (colName) => {
           try {
             const q = query(collection(firebaseDb, colName), where('transferCode', '==', normalized));
-            const snap = await getDocs(q);
+            const snap = await withTimeout(getDocs(q), 4500);
             if (!snap.empty) {
               const docSnap = snap.docs[0];
               const data = docSnap.data() || {};
@@ -4707,7 +4713,7 @@ function ButsuminStudyMain() {
           }
 
           try {
-            const allSnap = await getDocs(collection(firebaseDb, colName));
+            const allSnap = await withTimeout(getDocs(collection(firebaseDb, colName)), 4500);
             let found = null;
             allSnap.forEach((docSnap) => {
               if (found) return;
@@ -4753,7 +4759,7 @@ function ButsuminStudyMain() {
     if (!matched) {
       const detail = lastErrorCode ? `（通信エラー: ${lastErrorCode}）` : '';
       setLinkErrorMsg(
-        `一致する引き継ぎコードが見つかりません${detail}。元端末で一度プロフィール保存または学習記録をしてクラウド同期（緑の雲）を完了させてください。`
+        `一致する引き継ぎコードが見つかりません${detail}。コードの発行元端末で「マイ記録」を開き、一度プロフィール保存または学習記録をしてクラウド同期（緑の雲）を完了させてください。`
       );
       return;
     }
