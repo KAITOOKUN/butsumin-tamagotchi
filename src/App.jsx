@@ -3,6 +3,7 @@ import { initializeApp } from 'firebase/app';
 import { getAuth, signInAnonymously, onAuthStateChanged } from 'firebase/auth';
 import {
   getFirestore,
+  initializeFirestore,
   doc,
   setDoc,
   deleteDoc,
@@ -5922,7 +5923,7 @@ function ButsuminStudyMain() {
                 <div className="grid grid-cols-3 gap-2">
                   <div>
                   <label className="block text-[11px] font-bold text-slate-400 mb-1">
-                    学年 <span className="text-[10px] text-cyan-300 font-bold">（4月に自動進級）</span>
+                    学年
                   </label>
                   <select
                     value={regGrade}
