@@ -80,12 +80,13 @@ const readViteEnv = (key) => {
 };
 
 const firebaseConfig = {
-  apiKey: readViteEnv('VITE_FIREBASE_API_KEY') || 'AIzaSyChplNns0BiKpZKisAKOAqaE2bUKFM1ilM',
-  authDomain: readViteEnv('VITE_FIREBASE_AUTH_DOMAIN') || 'butsumin-tamagotchi.firebaseapp.com',
-  projectId: readViteEnv('VITE_FIREBASE_PROJECT_ID') || 'butsumin-tamagotchi',
-  storageBucket: readViteEnv('VITE_FIREBASE_STORAGE_BUCKET') || 'butsumin-tamagotchi.firebasestorage.app',
-  messagingSenderId: readViteEnv('VITE_FIREBASE_MESSAGING_SENDER_ID') || '425161550522',
-  appId: readViteEnv('VITE_FIREBASE_APP_ID') || '1:425161550522:web:9c754acbf8dbfe32e3f083'
+  apiKey: 'AIzaSyChplNns0BiKpZKisAKOAqaE2bUKFM1ilM',
+  authDomain: 'butsumin-tamagotchi.firebaseapp.com',
+  projectId: 'butsumin-tamagotchi',
+  storageBucket: 'butsumin-tamagotchi.firebasestorage.app',
+  messagingSenderId: '425161550522',
+  appId: '1:425161550522:web:9c754acbf8dbfe32e3f083',
+  measurementId: 'G-RKKJ8SBJDP'
 };
 
 let firebaseApp = null;
