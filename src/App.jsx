@@ -410,14 +410,11 @@ const generateUniqueTransferCode = (existingList = []) => {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const existing = new Set((existingList || []).map((s) => normalizeTransferCode(s?.transferCode)));
   for (let attempt = 0; attempt < 50; attempt++) {
-    let part1 = '';
-    let part2 = '';
-    for (let i = 0; i < 4; i++) part1 += chars[Math.floor(Math.random() * chars.length)];
-    for (let i = 0; i < 2; i++) part2 += chars[Math.floor(Math.random() * chars.length)];
-    const candidate = `BTM-${part1}-${part2}`;
+    let candidate = '';
+    for (let i = 0; i < 6; i++) candidate += chars[Math.floor(Math.random() * chars.length)];
     if (!existing.has(candidate)) return candidate;
   }
-  return `BTM-${Date.now().toString(36).toUpperCase().slice(-6)}`;
+  return Date.now().toString(36).toUpperCase().slice(-6);
 };
 
 const parseDateKeyToLocalMiddayMs = (key) => {
@@ -4691,15 +4688,26 @@ function ButsuminStudyMain() {
         const snap = await getDocs(q);
         if (!snap.empty) {
           const docSnap = snap.docs[0];
-          const remoteSt = sanitizeStudentRecord({ ...docSnap.data(), id: docSnap.id });
-          if (remoteSt) {
-            matched = remoteSt;
-            setAllStudents((prev) => {
-              const next = [...prev.filter((s) => s.id !== remoteSt.id), remoteSt];
-              writeStudentsToLocal(next);
-              return next;
-            });
-          }
+          matched = sanitizeStudentRecord({ ...docSnap.data(), id: docSnap.id });
+        } else {
+          // 空白・記号違いや大文字小文字ズレに備えてフォールバック照合
+          const allSnap = await getDocs(collection(firebaseDb, 'students'));
+          allSnap.forEach((docSnap) => {
+            if (matched) return;
+            const candidate = sanitizeStudentRecord({ ...docSnap.data(), id: docSnap.id });
+            if (candidate && normalizeTransferCode(candidate.transferCode) === normalized) {
+              matched = candidate;
+            }
+          });
+        }
+
+        if (matched) {
+          setAllStudents((prev) => {
+            const next = [...prev.filter((s) => s && s.id !== matched.id), matched];
+            allStudentsRef.current = next;
+            writeStudentsToLocal(next);
+            return next;
+          });
         }
       } catch (err) {
         console.warn('Firestore transfer code query failed:', err);
@@ -6099,7 +6107,7 @@ function ButsuminStudyMain() {
                     type="text"
                     value={linkCodeInput}
                     onChange={(e) => setLinkCodeInput(e.target.value)}
-                    placeholder="BTM-XXXX-XX"
+                    placeholder="例: A7K3M9"
                     maxLength={14}
                     className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-blue-400/40 text-white text-center font-mono text-base font-black tracking-widest uppercase placeholder-slate-600"
                     required
