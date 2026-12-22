@@ -717,6 +717,7 @@ const syncStudentRecordToFirestore = async (record) => {
         id: record.id,
         grade: record.grade,
         nickname: record.nickname,
+        transferCode: normalizeTransferCode(record.transferCode || ''),
         totalPoints: record.totalPoints,
         weeklyPoints: record.weeklyPoints || 0,
         monthlyPoints: record.monthlyPoints,
@@ -4677,6 +4678,7 @@ function ButsuminStudyMain() {
     }
 
     let matched = allStudents.find((s) => s && normalizeTransferCode(s.transferCode) === normalized);
+    let lastLookupError = '';
 
     if (!matched && firebaseDb) {
       setIsLinkingRemote(true);
@@ -4694,6 +4696,7 @@ function ButsuminStudyMain() {
               return sanitizeStudentRecord({ ...docSnap.data(), id: docSnap.id });
             }
           } catch (err) {
+            lastLookupError = err?.code || err?.message || '';
             console.warn(`Firestore ${colName} where query failed:`, err);
           }
 
@@ -4702,13 +4705,15 @@ function ButsuminStudyMain() {
             let found = null;
             allSnap.forEach((docSnap) => {
               if (found) return;
-              const candidate = sanitizeStudentRecord({ ...docSnap.data(), id: docSnap.id });
-              if (candidate && normalizeTransferCode(candidate.transferCode) === normalized) {
-                found = candidate;
+              const data = docSnap.data() || {};
+              const candidateCode = normalizeTransferCode(data.transferCode || '');
+              if (candidateCode === normalized) {
+                found = sanitizeStudentRecord({ ...data, id: docSnap.id, transferCode: candidateCode });
               }
             });
             return found;
           } catch (err) {
+            lastLookupError = err?.code || err?.message || '';
             console.warn(`Firestore ${colName} scan failed:`, err);
             return null;
           }
@@ -4725,6 +4730,7 @@ function ButsuminStudyMain() {
           });
         }
       } catch (err) {
+        lastLookupError = err?.code || err?.message || '';
         console.warn('Firestore transfer code query failed:', err);
       } finally {
         setIsLinkingRemote(false);
@@ -4732,7 +4738,10 @@ function ButsuminStudyMain() {
     }
 
     if (!matched) {
-      setLinkErrorMsg('一致する引き継ぎコードが見つかりません。コード発行元の端末でクラウド同期済（緑の雲）か確認してください。');
+      const detail = lastLookupError ? `（通信エラー: ${lastLookupError}）` : '';
+      setLinkErrorMsg(
+        `一致する引き継ぎコードが見つかりません${detail}。コード発行元の端末で「マイ記録」を開き、クラウド同期済か確認してください。`
+      );
       return;
     }
 
