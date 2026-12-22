@@ -3,7 +3,6 @@ import { initializeApp } from 'firebase/app';
 import { getAuth, signInAnonymously, onAuthStateChanged } from 'firebase/auth';
 import {
   getFirestore,
-  initializeFirestore,
   doc,
   setDoc,
   deleteDoc,
@@ -81,13 +80,12 @@ const readViteEnv = (key) => {
 };
 
 const firebaseConfig = {
-  apiKey: 'AIzaSyChplNns0BiKpZKisAKOAqaE2bUKFM1ilM',
-  authDomain: 'butsumin-tamagotchi.firebaseapp.com',
-  projectId: 'butsumin-tamagotchi',
-  storageBucket: 'butsumin-tamagotchi.firebasestorage.app',
-  messagingSenderId: '425161550522',
-  appId: '1:425161550522:web:9c754acbf8dbfe32e3f083',
-  measurementId: 'G-RKKJ8SBJDP'
+  apiKey: readViteEnv('VITE_FIREBASE_API_KEY') || 'AIzaSyABDATlSqKGo9PVhtUCQOWoa8VabMreA2c',
+  authDomain: readViteEnv('VITE_FIREBASE_AUTH_DOMAIN') || 'butsuminnstudy.firebaseapp.com',
+  projectId: readViteEnv('VITE_FIREBASE_PROJECT_ID') || 'butsuminnstudy',
+  storageBucket: readViteEnv('VITE_FIREBASE_STORAGE_BUCKET') || 'butsuminnstudy.firebasestorage.app',
+  messagingSenderId: readViteEnv('VITE_FIREBASE_MESSAGING_SENDER_ID') || '700764846814',
+  appId: readViteEnv('VITE_FIREBASE_APP_ID') || '1:700764846814:web:b454e6b7199c3ab03ea04f'
 };
 
 let firebaseApp = null;
@@ -97,15 +95,9 @@ let firebaseDb = null;
 try {
   firebaseApp = initializeApp(firebaseConfig);
   firebaseAuth = getAuth(firebaseApp);
-  firebaseDb = initializeFirestore(firebaseApp, {
-    experimentalForceLongPolling: true,
-    useFetchStreams: false
-  });
+  firebaseDb = getFirestore(firebaseApp);
 } catch (err) {
   console.warn('Firebase initialization fallback to local mode:', err);
-  try {
-    firebaseDb = firebaseApp ? getFirestore(firebaseApp) : null;
-  } catch {}
 }
 
 // ==========================================
@@ -5930,7 +5922,7 @@ function ButsuminStudyMain() {
                 <div className="grid grid-cols-3 gap-2">
                   <div>
                   <label className="block text-[11px] font-bold text-slate-400 mb-1">
-                    学年
+                    学年 <span className="text-[10px] text-cyan-300 font-bold">（4月に自動進級）</span>
                   </label>
                   <select
                     value={regGrade}
