@@ -711,7 +711,7 @@ const syncAppConfigToFirestore = async (cfg) => {
 };
 
 const syncStudentRecordToFirestore = async (record) => {
-  if (!firebaseDb || !record?.id) return { ok: false };
+  if (!firebaseDb || !record?.id) return { ok: false, error: 'Firebase未初期化' };
   try {
     await setDoc(doc(firebaseDb, 'students', record.id), record, { merge: true });
     await setDoc(
@@ -740,8 +740,9 @@ const syncStudentRecordToFirestore = async (record) => {
     );
     return { ok: true };
   } catch (err) {
+    const code = err?.code || err?.message || 'unknown-error';
     console.warn('Firestore student sync error:', err);
-    return { ok: false };
+    return { ok: false, error: String(code) };
   }
 };
 
@@ -3754,49 +3755,37 @@ function ButsuminStudyMain() {
   // ==========================================
   // 12-3. 生徒データ保存・更新（ローカル + Firestore 同時同期）
   // ==========================================
-  const upsertStudent = useCallback((targetId, patch) => {
-    let updatedRecordForCloud = null;
-    setAllStudents((prev) => {
-      const idx = prev.findIndex((s) => s && s.id === targetId);
-      const baseObj = idx >= 0 ? prev[idx] : { id: targetId };
-      const mergedSanitized = sanitizeStudentRecord({
-        ...baseObj,
-        ...patch,
-        id: targetId,
-        updatedAt: Date.now()
+  const upsertStudent = useCallback(
+    (targetId, patch) => {
+      let updatedRecordForCloud = null;
+      setAllStudents((prev) => {
+        const idx = prev.findIndex((s) => s && s.id === targetId);
+        const baseObj = idx >= 0 ? prev[idx] : { id: targetId };
+        const mergedSanitized = sanitizeStudentRecord({
+          ...baseObj,
+          ...patch,
+          id: targetId,
+          updatedAt: Date.now()
+        });
+        if (!mergedSanitized) return prev;
+        updatedRecordForCloud = mergedSanitized;
+        const nextList = idx >= 0 ? [...prev] : [...prev, mergedSanitized];
+        if (idx >= 0) nextList[idx] = mergedSanitized;
+        writeStudentsToLocal(nextList);
+        return nextList;
       });
-      if (!mergedSanitized) return prev;
-      updatedRecordForCloud = mergedSanitized;
-      const nextList = idx >= 0 ? [...prev] : [...prev, mergedSanitized];
-      if (idx >= 0) nextList[idx] = mergedSanitized;
-      writeStudentsToLocal(nextList);
-      return nextList;
-    });
-    if (updatedRecordForCloud) {
-      syncStudentRecordToFirestore(updatedRecordForCloud);
-    }
-  }, []);
-
-  // 着せ替え（通常形態・最新形態へ戻す）
-  const handleEquipNormalStage = useCallback(
-    (stageNumberOrNull) => {
-      if (!meRecord) return;
-      if (stageNumberOrNull === null || stageNumberOrNull === undefined) {
-        upsertStudent(meRecord.id, { equippedStageNumber: null, equippedSecretId: '' });
-        showToast('最新の進化形態に戻しました！', 'success');
-        return;
+      if (updatedRecordForCloud) {
+        syncStudentRecordToFirestore(updatedRecordForCloud).then((res) => {
+          if (!res?.ok) {
+            setCloudSyncStatus('local');
+            showToast(`クラウド保存エラー: ${res?.error || '不明なエラー'}`, 'error');
+          } else {
+            setCloudSyncStatus('synced');
+          }
+        });
       }
-      const targetNum = Math.floor(Number(stageNumberOrNull));
-      const maxUnlocked = Math.max(1, meRecord.highestStage || 1);
-      if (targetNum < 1 || targetNum > maxUnlocked) {
-        showToast('まだ開放されていない形態です', 'error');
-        return;
-      }
-      upsertStudent(meRecord.id, { equippedStageNumber: targetNum, equippedSecretId: '' });
-      const st = stageMap.get(targetNum);
-      showToast(`「${st ? st.name : `第${targetNum}形態`}」に着せ替えました！`, 'success');
     },
-    [meRecord, stageMap, upsertStudent, showToast]
+    [showToast]
   );
 
   // 着せ替え（シークレットキャラ・解除）
