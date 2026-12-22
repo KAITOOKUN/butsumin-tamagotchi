@@ -749,6 +749,22 @@ const syncStudentRecordToFirestore = async (record) => {
   }
 };
 
+const syncStudyingPresenceToFirestore = async (studentId, isStudyingNow) => {
+  if (!firebaseDb || !studentId) return;
+  try {
+    await setDoc(
+      doc(firebaseDb, 'leaderboard', studentId),
+      {
+        isStudying: Boolean(isStudyingNow),
+        studyingUpdatedAt: isStudyingNow ? Date.now() : 0
+      },
+      { merge: true }
+    );
+  } catch (err) {
+    console.warn('Firestore studying presence sync error:', err);
+  }
+};
+
 const deleteStudentRecordFromFirestore = async (targetId) => {
   if (!firebaseDb || !targetId) return;
   await deleteDoc(doc(firebaseDb, 'students', targetId));
@@ -3667,6 +3683,31 @@ function ButsuminStudyMain() {
   const startTimeRef = useRef(initialTimerEvaluation.startTimeMs);
   const accumulatedSecondsRef = useRef(initialTimerEvaluation.accumulatedSeconds);
 
+  // 勉強中（タイマー稼働中）のみランキングに緑色の点を表示するためのプレゼンス送信
+  useEffect(() => {
+    if (!firebaseDb || !activeStudentId || !authUid) return;
+
+    if (!isRunning) {
+      syncStudyingPresenceToFirestore(activeStudentId, false);
+      return;
+    }
+
+    syncStudyingPresenceToFirestore(activeStudentId, true);
+    const heartbeatId = setInterval(() => {
+      syncStudyingPresenceToFirestore(activeStudentId, true);
+    }, 120000); // 2分ごとに更新（無料枠節約）
+
+    const handleBeforeUnload = () => {
+      syncStudyingPresenceToFirestore(activeStudentId, false);
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+
+    return () => {
+      clearInterval(heartbeatId);
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+    };
+  }, [isRunning, activeStudentId, authUid]);
+
   useEffect(() => {
     if (initialTimerEvaluation.expiredOver12h) setInvalid12hModal(true);
   }, [initialTimerEvaluation.expiredOver12h]);
@@ -5885,6 +5926,12 @@ function ButsuminStudyMain() {
                               {student.grade || '高1'}
                             </span>
                             <p className="text-base font-black text-white truncate">{student.nickname}</p>
+                            {student.isStudying && student.studyingUpdatedAt && nowMs - student.studyingUpdatedAt <= 5 * 60 * 1000 && (
+                              <span
+                                className="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)] animate-pulse shrink-0"
+                                title="勉強中"
+                              />
+                            )}
                           </div>
                           <p className="text-[11px] text-slate-400 font-bold mt-0.5">
                             Lv.{stProg.level} • 累計 {formatMinutes(student.totalMinutes || 0)}
@@ -7874,6 +7921,12 @@ function ButsuminStudyMain() {
                             {student.grade || '高1'}
                           </span>
                           <p className="text-sm font-bold text-white truncate">{student.nickname}</p>
+                          {student.isStudying && student.studyingUpdatedAt && nowMs - student.studyingUpdatedAt <= 5 * 60 * 1000 && (
+                            <span
+                              className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)] animate-pulse shrink-0"
+                              title="勉強中"
+                            />
+                          )}
                         </div>
                         <p className="text-[11px] text-slate-400 mt-0.5">
                           Lv.{stProg.level} • {formatMinutes(student.totalMinutes || 0)}
