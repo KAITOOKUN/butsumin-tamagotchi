@@ -80,12 +80,12 @@ const readViteEnv = (key) => {
 };
 
 const firebaseConfig = {
-  apiKey: readViteEnv('VITE_FIREBASE_API_KEY') || 'AIzaSyABDATlSqKGo9PVhtUCQOWoa8VabMreA2c',
-  authDomain: readViteEnv('VITE_FIREBASE_AUTH_DOMAIN') || 'butsuminnstudy.firebaseapp.com',
-  projectId: readViteEnv('VITE_FIREBASE_PROJECT_ID') || 'butsuminnstudy',
-  storageBucket: readViteEnv('VITE_FIREBASE_STORAGE_BUCKET') || 'butsuminnstudy.firebasestorage.app',
-  messagingSenderId: readViteEnv('VITE_FIREBASE_MESSAGING_SENDER_ID') || '700764846814',
-  appId: readViteEnv('VITE_FIREBASE_APP_ID') || '1:700764846814:web:b454e6b7199c3ab03ea04f'
+  apiKey: readViteEnv('VITE_FIREBASE_API_KEY') || 'AIzaSyChplNns0BiKpZKisAKOAqaE2bUKFM1ilM',
+  authDomain: readViteEnv('VITE_FIREBASE_AUTH_DOMAIN') || 'butsumin-tamagotchi.firebaseapp.com',
+  projectId: readViteEnv('VITE_FIREBASE_PROJECT_ID') || 'butsumin-tamagotchi',
+  storageBucket: readViteEnv('VITE_FIREBASE_STORAGE_BUCKET') || 'butsumin-tamagotchi.firebasestorage.app',
+  messagingSenderId: readViteEnv('VITE_FIREBASE_MESSAGING_SENDER_ID') || '425161550522',
+  appId: readViteEnv('VITE_FIREBASE_APP_ID') || '1:425161550522:web:9c754acbf8dbfe32e3f083'
 };
 
 let firebaseApp = null;
@@ -5922,7 +5922,7 @@ function ButsuminStudyMain() {
                 <div className="grid grid-cols-3 gap-2">
                   <div>
                   <label className="block text-[11px] font-bold text-slate-400 mb-1">
-                    学年 <span className="text-[10px] text-cyan-300 font-bold">（4月に自動進級）</span>
+                    学年
                   </label>
                   <select
                     value={regGrade}
