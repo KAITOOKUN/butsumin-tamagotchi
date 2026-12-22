@@ -3755,35 +3755,38 @@ function ButsuminStudyMain() {
   // ==========================================
   // 12-3. 生徒データ保存・更新（ローカル + Firestore 同時同期）
   // ==========================================
+  const allStudentsRef = useRef(allStudents);
+  useEffect(() => {
+    allStudentsRef.current = allStudents;
+  }, [allStudents]);
+
   const upsertStudent = useCallback(
     (targetId, patch) => {
-      let updatedRecordForCloud = null;
-      setAllStudents((prev) => {
-        const idx = prev.findIndex((s) => s && s.id === targetId);
-        const baseObj = idx >= 0 ? prev[idx] : { id: targetId };
-        const mergedSanitized = sanitizeStudentRecord({
-          ...baseObj,
-          ...patch,
-          id: targetId,
-          updatedAt: Date.now()
-        });
-        if (!mergedSanitized) return prev;
-        updatedRecordForCloud = mergedSanitized;
-        const nextList = idx >= 0 ? [...prev] : [...prev, mergedSanitized];
-        if (idx >= 0) nextList[idx] = mergedSanitized;
-        writeStudentsToLocal(nextList);
-        return nextList;
+      const prev = Array.isArray(allStudentsRef.current) ? allStudentsRef.current : [];
+      const idx = prev.findIndex((s) => s && s.id === targetId);
+      const baseObj = idx >= 0 ? prev[idx] : { id: targetId };
+      const mergedSanitized = sanitizeStudentRecord({
+        ...baseObj,
+        ...patch,
+        id: targetId,
+        updatedAt: Date.now()
       });
-      if (updatedRecordForCloud) {
-        syncStudentRecordToFirestore(updatedRecordForCloud).then((res) => {
-          if (!res?.ok) {
-            setCloudSyncStatus('local');
-            showToast(`クラウド保存エラー: ${res?.error || '不明なエラー'}`, 'error');
-          } else {
-            setCloudSyncStatus('synced');
-          }
-        });
-      }
+      if (!mergedSanitized) return;
+
+      const nextList = idx >= 0 ? [...prev] : [...prev, mergedSanitized];
+      if (idx >= 0) nextList[idx] = mergedSanitized;
+      allStudentsRef.current = nextList;
+      setAllStudents(nextList);
+      writeStudentsToLocal(nextList);
+
+      syncStudentRecordToFirestore(mergedSanitized).then((res) => {
+        if (!res?.ok) {
+          setCloudSyncStatus('local');
+          showToast(`クラウド保存エラー: ${res?.error || '不明なエラー'}`, 'error');
+        } else {
+          setCloudSyncStatus('synced');
+        }
+      });
     },
     [showToast]
   );
