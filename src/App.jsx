@@ -3211,6 +3211,14 @@ function ButsuminStudyMain() {
       collection(firebaseDb, 'leaderboard'),
       (snapshot) => {
         const remoteMap = new Map();
+        const removedIds = new Set();
+
+        snapshot.docChanges().forEach((change) => {
+          if (change.type === 'removed') {
+            removedIds.add(change.doc.id);
+          }
+        });
+
         snapshot.forEach((docSnap) => {
           const d = docSnap.data();
           if (d && d.nickname) {
@@ -3218,21 +3226,26 @@ function ButsuminStudyMain() {
           }
         });
 
-        if (remoteMap.size > 0) {
-          setAllStudents((prev) => {
-            const mergedMap = new Map(prev.map((s) => [s.id, s]));
-            remoteMap.forEach((rem, id) => {
-              const existing = mergedMap.get(id);
-              if (!existing || (rem.updatedAt || 0) >= (existing.updatedAt || 0)) {
-                const merged = sanitizeStudentRecord({ ...existing, ...rem, id });
-                if (merged) mergedMap.set(id, merged);
-              }
-            });
-            const nextList = Array.from(mergedMap.values());
-            writeStudentsToLocal(nextList);
-            return nextList;
+        setAllStudents((prev) => {
+          const mergedMap = new Map(prev.map((s) => [s.id, s]));
+
+          // Firestore側で削除された生徒をローカルからも除外
+          removedIds.forEach((id) => {
+            mergedMap.delete(id);
           });
-        }
+
+          remoteMap.forEach((rem, id) => {
+            const existing = mergedMap.get(id);
+            if (!existing || (rem.updatedAt || 0) >= (existing.updatedAt || 0)) {
+              const merged = sanitizeStudentRecord({ ...existing, ...rem, id });
+              if (merged) mergedMap.set(id, merged);
+            }
+          });
+
+          const nextList = Array.from(mergedMap.values());
+          writeStudentsToLocal(nextList);
+          return nextList;
+        });
       },
       (err) => {
         console.error('Firestore leaderboard listener error:', err?.code || err?.message || err);
