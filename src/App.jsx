@@ -98,7 +98,8 @@ try {
   firebaseApp = initializeApp(firebaseConfig);
   firebaseAuth = getAuth(firebaseApp);
   firebaseDb = initializeFirestore(firebaseApp, {
-    experimentalForceLongPolling: true
+    experimentalForceLongPolling: true,
+    useFetchStreams: false
   });
 } catch (err) {
   console.warn('Firebase initialization fallback to local mode:', err);
