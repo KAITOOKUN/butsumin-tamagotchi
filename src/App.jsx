@@ -723,6 +723,9 @@ const syncStudentRecordToFirestore = async (record) => {
       {
         id: record.id,
         grade: record.grade,
+        classNum: record.classNum || '1組',
+        studentNumber: String(record.studentNumber || '1'),
+        fullName: record.fullName || '',
         nickname: record.nickname,
         transferCode: normalizedTransferCode,
         totalPoints: record.totalPoints,
