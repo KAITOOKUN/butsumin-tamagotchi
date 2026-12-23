@@ -2848,39 +2848,6 @@ const AdminStudentFullEditorModal = ({
                   </button>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2">
-                  <div>
-                    <label className="block text-[10px] font-bold text-lime-300 mb-1">総合成長pt</label>
-                    <input
-                      type="number"
-                      min="0"
-                      value={form.totalPoints}
-                      onChange={(e) => setForm({ ...form, totalPoints: e.target.value })}
-                      className="w-full px-2 py-1.5 rounded-xl bg-slate-950 border border-lime-400/40 text-lime-300 font-black text-center"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold text-cyan-300 mb-1">今月pt</label>
-                    <input
-                      type="number"
-                      min="0"
-                      value={form.monthlyPoints}
-                      onChange={(e) => setForm({ ...form, monthlyPoints: e.target.value })}
-                      className="w-full px-2 py-1.5 rounded-xl bg-slate-950 border border-cyan-500/40 text-cyan-300 font-black text-center"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold text-blue-300 mb-1">今年度pt</label>
-                    <input
-                      type="number"
-                      min="0"
-                      value={form.fiscalYearPoints}
-                      onChange={(e) => setForm({ ...form, fiscalYearPoints: e.target.value })}
-                      className="w-full px-2 py-1.5 rounded-xl bg-slate-950 border border-blue-500/40 text-blue-300 font-black text-center"
-                    />
-                  </div>
-                </div>
-
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   <div>
                     <label className="block text-[10px] font-bold text-lime-300 mb-1">総合成長pt</label>
