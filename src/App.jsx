@@ -753,14 +753,12 @@ const syncStudentRecordToFirestore = async (record) => {
 
 const syncStudyingPresenceToFirestore = async (studentId, isStudyingNow) => {
   if (!firebaseDb || !studentId) return;
-  const nowTs = Date.now();
   try {
     await setDoc(
       doc(firebaseDb, 'leaderboard', studentId),
       {
         isStudying: Boolean(isStudyingNow),
-        studyingUpdatedAt: isStudyingNow ? nowTs : 0,
-        updatedAt: nowTs
+        studyingUpdatedAt: isStudyingNow ? Date.now() : 0
       },
       { merge: true }
     );
@@ -3252,13 +3250,7 @@ function ButsuminStudyMain() {
               const merged = sanitizeStudentRecord({ ...existing, ...rem, id });
               if (merged) nextMap.set(id, merged);
             } else {
-              // 勉強中ステータスは updatedAt の前後に関わらずクラウドの最新値を反映する
-              const patched = sanitizeStudentRecord({
-                ...existing,
-                isStudying: Boolean(rem.isStudying),
-                studyingUpdatedAt: Number(rem.studyingUpdatedAt) || 0
-              });
-              nextMap.set(id, patched || existing);
+              nextMap.set(id, existing);
             }
           });
 
@@ -3887,6 +3879,28 @@ function ButsuminStudyMain() {
       showToast(`「${sc ? sc.name : 'シークレットぶつみん'}」に着せ替えました！`, 'success');
     },
     [meRecord, appConfig.secretCharacters, upsertStudent, showToast]
+  );
+
+  // 着せ替え（通常形態・最新形態に戻す）
+  const handleEquipNormalStage = useCallback(
+    (stageNumber) => {
+      if (!meRecord) return;
+      if (stageNumber === null || stageNumber === undefined) {
+        upsertStudent(meRecord.id, { equippedSecretId: '', equippedStageNumber: null });
+        showToast('最新の進化形態に戻しました', 'info');
+        return;
+      }
+      const targetNum = Math.floor(Number(stageNumber));
+      const maxStage = Math.max(1, meRecord.highestStage || 1);
+      if (targetNum < 1 || targetNum > maxStage) {
+        showToast('まだ解放されていない形態です', 'error');
+        return;
+      }
+      const st = stageMap.get(targetNum);
+      upsertStudent(meRecord.id, { equippedSecretId: '', equippedStageNumber: targetNum });
+      showToast(`「${st ? st.name : `第${targetNum}形態`}」に着せ替えました！`, 'success');
+    },
+    [meRecord, stageMap, upsertStudent, showToast]
   );
 
   // 合言葉でシークレットキャラ解放
