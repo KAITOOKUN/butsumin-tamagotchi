@@ -598,6 +598,8 @@ const sanitizeStudentRecord = (raw) => {
     equippedStageNumber: raw.equippedStageNumber ?? null,
     isStudying: Boolean(raw.isStudying),
     studyingUpdatedAt: Number(raw.studyingUpdatedAt) || 0,
+    lastLoginBonusDate: String(raw.lastLoginBonusDate || ''),
+    loginBonusCycleDay: Math.max(0, Math.min(3, Number(raw.loginBonusCycleDay) || 0)),
     studyLogs: Array.isArray(raw.studyLogs) ? raw.studyLogs.map(sanitizeStudyLog).filter(Boolean) : [],
     dailyMinutesMap: raw.dailyMinutesMap && typeof raw.dailyMinutesMap === 'object' ? raw.dailyMinutesMap : {}
   };
@@ -2300,6 +2302,10 @@ const AdminStudentFullEditorModal = ({
     () => (student.lastMonthKey === currentMonthKey ? student.monthlyPoints || 0 : 0),
     [student, currentMonthKey]
   );
+  const initialStWeekly = useMemo(
+    () => (student.lastWeekKey === getWeekKey() ? student.weeklyPoints || 0 : 0),
+    [student]
+  );
   const initialStFiscal = useMemo(
     () => (student.lastFiscalYearKey === currentFiscalYearKey ? student.fiscalYearPoints || 0 : 0),
     [student, currentFiscalYearKey]
@@ -2326,6 +2332,7 @@ const AdminStudentFullEditorModal = ({
     baselineWeekdayMinutes: String(student.baselineWeekdayMinutes || 0),
     baselineHolidayMinutes: String(student.baselineHolidayMinutes || 0),
     totalPoints: String(student.totalPoints || 0),
+    weeklyPoints: String(initialStWeekly),
     monthlyPoints: String(initialStMonthly),
     fiscalYearPoints: String(initialStFiscal),
     coins: String(student.coins || 0),
@@ -2486,6 +2493,7 @@ const AdminStudentFullEditorModal = ({
     e.preventDefault();
 
     const newTotalPts = Math.max(0, parseInt(form.totalPoints, 10) || 0);
+    const newWeeklyPts = Math.max(0, parseInt(form.weeklyPoints, 10) || 0);
     const newMonthlyPts = Math.max(0, parseInt(form.monthlyPoints, 10) || 0);
     const newFiscalPts = Math.max(0, parseInt(form.fiscalYearPoints, 10) || 0);
     const newCoins = Math.max(0, parseInt(form.coins, 10) || 0);
@@ -2542,12 +2550,14 @@ const AdminStudentFullEditorModal = ({
       baselineWeekdayMinutes: newBaseWeekday,
       baselineHolidayMinutes: newBaseHoliday,
       totalPoints: newTotalPts,
+      weeklyPoints: newWeeklyPts,
       monthlyPoints: newMonthlyPts,
       fiscalYearPoints: newFiscalPts,
       coins: newCoins,
       totalCoinsEarned: newTotalCoinsEarned,
       feedCount: newFeedCount,
       fullness: newFullness,
+      lastWeekKey: getWeekKey(),
       lastMonthKey: currentMonthKey,
       lastFiscalYearKey: currentFiscalYearKey,
       totalMinutes: newTotalMins,
@@ -2873,44 +2883,43 @@ const AdminStudentFullEditorModal = ({
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   <div>
-                    <label className="block text-[10px] font-bold text-amber-300 mb-1">所持コイン</label>
+                    <label className="block text-[10px] font-bold text-lime-300 mb-1">総合成長pt</label>
                     <input
                       type="number"
                       min="0"
-                      value={form.coins}
-                      onChange={(e) => setForm({ ...form, coins: e.target.value })}
-                      className="w-full px-2 py-1.5 rounded-xl bg-slate-950 border border-amber-400/40 text-amber-300 font-black text-center"
+                      value={form.totalPoints}
+                      onChange={(e) => setForm({ ...form, totalPoints: e.target.value })}
+                      className="w-full px-2 py-1.5 rounded-xl bg-slate-950 border border-lime-400/40 text-lime-300 font-black text-center"
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-bold text-amber-200 mb-1">累計獲得コイン</label>
+                    <label className="block text-[10px] font-bold text-emerald-300 mb-1">今週pt</label>
                     <input
                       type="number"
                       min="0"
-                      value={form.totalCoinsEarned}
-                      onChange={(e) => setForm({ ...form, totalCoinsEarned: e.target.value })}
-                      className="w-full px-2 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-amber-200 font-bold text-center"
+                      value={form.weeklyPoints}
+                      onChange={(e) => setForm({ ...form, weeklyPoints: e.target.value })}
+                      className="w-full px-2 py-1.5 rounded-xl bg-slate-950 border border-emerald-500/40 text-emerald-300 font-black text-center"
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-bold text-pink-300 mb-1">ごはん回数</label>
+                    <label className="block text-[10px] font-bold text-cyan-300 mb-1">今月pt</label>
                     <input
                       type="number"
                       min="0"
-                      value={form.feedCount}
-                      onChange={(e) => setForm({ ...form, feedCount: e.target.value })}
-                      className="w-full px-2 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-pink-200 font-bold text-center"
+                      value={form.monthlyPoints}
+                      onChange={(e) => setForm({ ...form, monthlyPoints: e.target.value })}
+                      className="w-full px-2 py-1.5 rounded-xl bg-slate-950 border border-cyan-500/40 text-cyan-300 font-black text-center"
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-bold text-emerald-300 mb-1">満腹度 (0-100)</label>
+                    <label className="block text-[10px] font-bold text-blue-300 mb-1">今年度pt</label>
                     <input
                       type="number"
                       min="0"
-                      max="100"
-                      value={form.fullness}
-                      onChange={(e) => setForm({ ...form, fullness: e.target.value })}
-                      className="w-full px-2 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-emerald-200 font-bold text-center"
+                      value={form.fiscalYearPoints}
+                      onChange={(e) => setForm({ ...form, fiscalYearPoints: e.target.value })}
+                      className="w-full px-2 py-1.5 rounded-xl bg-slate-950 border border-blue-500/40 text-blue-300 font-black text-center"
                     />
                   </div>
                 </div>
@@ -3250,7 +3259,14 @@ function ButsuminStudyMain() {
           remoteMap.forEach((rem, id) => {
             const existing = prev.find((s) => s && s.id === id);
             if (!existing || (rem.updatedAt || 0) >= (existing.updatedAt || 0)) {
-              const merged = sanitizeStudentRecord({ ...existing, ...rem, id });
+              // 既存データがある場合、leaderboard側に組・番号・本名がない時はローカル値を守る
+              const safeRem = {
+                ...rem,
+                classNum: rem.classNum || existing?.classNum || '1組',
+                studentNumber: rem.studentNumber || existing?.studentNumber || '1',
+                fullName: rem.fullName || existing?.fullName || ''
+              };
+              const merged = sanitizeStudentRecord({ ...existing, ...safeRem, id });
               if (merged) nextMap.set(id, merged);
             } else {
               nextMap.set(id, existing);
@@ -3464,19 +3480,37 @@ function ButsuminStudyMain() {
       return false;
     }
   });
-  const [signageAutoRotate, setSignageAutoRotate] = useState(true);
+  const [signageAutoRotatePeriod, setSignageAutoRotatePeriod] = useState(true);
+  const [signageAutoRotateGrade, setSignageAutoRotateGrade] = useState(true);
 
   useEffect(() => {
-    if (!isSignageMode || !signageAutoRotate) return;
+    if (!isSignageMode || (!signageAutoRotatePeriod && !signageAutoRotateGrade)) return;
     const periods = ['weekly', 'monthly', 'fiscalYear', 'total'];
+    const grades = ['all', '高1', '高2', '高3'];
+    let stepIndex = 0;
+
     const id = setInterval(() => {
-      setRankingPeriod((prev) => {
-        const idx = periods.indexOf(prev);
-        return periods[(idx + 1) % periods.length];
-      });
+      if (signageAutoRotatePeriod && signageAutoRotateGrade) {
+        const totalSteps = periods.length * grades.length;
+        stepIndex = (stepIndex + 1) % totalSteps;
+        const nextPeriodIndex = Math.floor(stepIndex / grades.length);
+        const nextGradeIndex = stepIndex % grades.length;
+        setRankingPeriod(periods[nextPeriodIndex]);
+        setRankingGradeFilter(grades[nextGradeIndex]);
+      } else if (signageAutoRotatePeriod) {
+        setRankingPeriod((prev) => {
+          const idx = periods.indexOf(prev);
+          return periods[(idx + 1) % periods.length];
+        });
+      } else if (signageAutoRotateGrade) {
+        setRankingGradeFilter((prev) => {
+          const idx = grades.indexOf(prev);
+          return grades[(idx + 1) % grades.length];
+        });
+      }
     }, 15000);
     return () => clearInterval(id);
-  }, [isSignageMode, signageAutoRotate]);
+  }, [isSignageMode, signageAutoRotatePeriod, signageAutoRotateGrade]);
 
   // 図鑑サブタブ ('normal' | 'secret')
   const [dexSubTab, setDexSubTab] = useState('normal');
@@ -3493,6 +3527,8 @@ function ButsuminStudyMain() {
 
   // モーダル・通知・キャラクタータップ反応
   const [toastMessage, setToastMessage] = useState(null);
+  const [loginBonusModal, setLoginBonusModal] = useState(null);
+  const loginBonusCheckedRef = useRef('');
   const [showReduceModal, setShowReduceModal] = useState(false);
   const [customReduceMins, setCustomReduceMins] = useState('30');
   const [selectedDexStageNum, setSelectedDexStageNum] = useState(null);
@@ -3905,6 +3941,50 @@ function ButsuminStudyMain() {
     },
     [meRecord, stageMap, upsertStudent, showToast]
   );
+
+  // ログインボーナス自動付与（1日目: 3コイン → 2日目: 3コイン → 3日目: 5コイン → 繰り返し）
+  useEffect(() => {
+    if (!meRecord || eggCeremonyData) return;
+    const todayKey = getDateKey(0);
+    const checkKey = `${meRecord.id}:${todayKey}`;
+    if (loginBonusCheckedRef.current === checkKey) return;
+    if (meRecord.lastLoginBonusDate === todayKey) {
+      loginBonusCheckedRef.current = checkKey;
+      return;
+    }
+
+    loginBonusCheckedRef.current = checkKey;
+    const prevDay = Number(meRecord.loginBonusCycleDay) || 0;
+    const nextDay = (prevDay % 3) + 1; // 1 -> 2 -> 3 -> 1...
+    const rewardCoins = nextDay === 3 ? 5 : 3;
+
+    const bonusLog = sanitizeStudyLog({
+      id: `log_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: Date.now(),
+      dateKey: todayKey,
+      type: 'login_bonus',
+      mode: 'stopwatch',
+      minutes: 0,
+      points: 0,
+      basePoints: 0,
+      coinsEarned: rewardCoins,
+      note: `ログインボーナス（${nextDay}日目：+${rewardCoins}コイン）`
+    });
+
+    upsertStudent(meRecord.id, {
+      coins: (meRecord.coins || 0) + rewardCoins,
+      totalCoinsEarned: (meRecord.totalCoinsEarned || 0) + rewardCoins,
+      lastLoginBonusDate: todayKey,
+      loginBonusCycleDay: nextDay,
+      studyLogs: [bonusLog, ...(meRecord.studyLogs || [])].slice(0, 100)
+    });
+
+    setLoginBonusModal({
+      day: nextDay,
+      rewardCoins,
+      isBigDay: nextDay === 3
+    });
+  }, [meRecord, eggCeremonyData, upsertStudent]);
 
   // 合言葉でシークレットキャラ解放
   const handleRedeemSecretForCard = useCallback(
@@ -4994,8 +5074,17 @@ function ButsuminStudyMain() {
       const ptsPerMin = eco.pointsPerMinute;
 
       const bt = appConfig.bonusTime;
-      const currentMultiplier =
-        bt && bt.isActive && bt.endTimeMs > Date.now() ? Math.max(1.1, Number(bt.multiplier) || 2) : 1;
+      const sessionEndMs = Date.now();
+      const sessionStartMs = sessionEndMs - safeMins * 60 * 1000;
+      const hasBonusWindow = bt && bt.startTimeMs && bt.endTimeMs && bt.endTimeMs > bt.startTimeMs;
+      const bonusMultiplierValue = hasBonusWindow ? Math.max(1.1, Number(bt.multiplier) || 2) : 1;
+
+      const overlapMs = hasBonusWindow
+        ? Math.max(0, Math.min(sessionEndMs, bt.endTimeMs) - Math.max(sessionStartMs, bt.startTimeMs))
+        : 0;
+      const bonusMins = Math.min(safeMins, Math.round(overlapMs / 60000));
+      const normalMins = Math.max(0, safeMins - bonusMins);
+      const currentMultiplier = bonusMins > 0 ? bonusMultiplierValue : 1;
 
       const todayKey = getDateKey(0);
       const yesterdayKey = getDateKey(-1);
@@ -5007,7 +5096,9 @@ function ButsuminStudyMain() {
       const newTodayMins = prevTodayMins + safeMins;
 
       const rawBasePoints = safeMins * ptsPerMin;
-      const gainedPoints = Math.ceil(rawBasePoints * currentMultiplier);
+      const normalPoints = normalMins * ptsPerMin;
+      const bonusPoints = Math.ceil(bonusMins * ptsPerMin * bonusMultiplierValue);
+      const gainedPoints = normalPoints + bonusPoints;
       const bonusExtraPoints = Math.max(0, gainedPoints - rawBasePoints);
 
       const prevTimeCoins = calcDailyMilestoneCoinsWithConfig(prevTodayMins, eco);
@@ -5094,10 +5185,10 @@ function ButsuminStudyMain() {
         minutes: safeMins,
         points: gainedPoints,
         basePoints: rawBasePoints,
-        coinsEarned: totalEarnedCoins,
-        timeMilestoneCoins,
-        streakCoins: streakBonusCoins,
-        note: currentMultiplier > 1 ? `ボーナスタイム ${currentMultiplier}倍 (+${bonusExtraPoints}pt)` : ''
+        note:
+          bonusMins > 0
+            ? `ボーナスタイム ${bonusMultiplierValue}倍（${bonusMins}分適用 / +${bonusExtraPoints}pt）`
+            : ''
       });
 
       const nextDailyMap = { ...(meRecord.dailyMinutesMap || {}) };
@@ -5901,14 +5992,25 @@ function ButsuminStudyMain() {
             </div>
             <button
               type="button"
-              onClick={() => setSignageAutoRotate((prev) => !prev)}
+              onClick={() => setSignageAutoRotateGrade((prev) => !prev)}
               className={`px-3 py-2 rounded-2xl text-xs font-black border transition ${
-                signageAutoRotate
+                signageAutoRotateGrade
                   ? 'bg-lime-400/20 border-lime-400/50 text-lime-300'
                   : 'bg-slate-900 border-slate-700 text-slate-400'
               }`}
             >
-              自動切替 {signageAutoRotate ? 'ON' : 'OFF'}
+              学年自動 {signageAutoRotateGrade ? 'ON' : 'OFF'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSignageAutoRotatePeriod((prev) => !prev)}
+              className={`px-3 py-2 rounded-2xl text-xs font-black border transition ${
+                signageAutoRotatePeriod
+                  ? 'bg-cyan-400/20 border-cyan-400/50 text-cyan-300'
+                  : 'bg-slate-900 border-slate-700 text-slate-400'
+              }`}
+            >
+              期間自動 {signageAutoRotatePeriod ? 'ON' : 'OFF'}
             </button>
             {isAdmin && (
               <button
@@ -7359,6 +7461,7 @@ function ButsuminStudyMain() {
                     const isFeed = log.type === 'feed';
                     const isSecret = log.type === 'secret';
                     const isCare = log.type === 'care';
+                    const isLoginBonus = log.type === 'login_bonus';
 
                     return (
                       <div key={log.id} className="px-4 py-3 flex items-center justify-between gap-3">
@@ -7366,7 +7469,9 @@ function ButsuminStudyMain() {
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span
                               className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold ${
-                                isCare
+                                isLoginBonus
+                                  ? 'bg-amber-400/20 text-amber-300 border border-amber-400/40'
+                                  : isCare
                                   ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/40'
                                   : isSecret
                                   ? 'bg-amber-400/20 text-amber-200 border border-amber-400/40'
@@ -7381,7 +7486,9 @@ function ButsuminStudyMain() {
                                   : 'bg-blue-500/20 text-blue-300 border border-blue-500/30'
                               }`}
                             >
-                              {isCare
+                              {isLoginBonus
+                                ? 'ログインボーナス'
+                                : isCare
                                 ? 'お世話・復活'
                                 : isSecret
                                 ? 'シークレット解放'
@@ -7429,7 +7536,7 @@ function ButsuminStudyMain() {
                           </div>
 
                           <p className="text-xs font-extrabold text-white mt-1">
-                            {isFeed || isSecret || isCare
+                            {isLoginBonus || isFeed || isSecret || isCare
                               ? log.note
                               : log.minutes > 0
                               ? `${log.minutes}分 学習`
@@ -9337,6 +9444,75 @@ function ButsuminStudyMain() {
             showToast(`「${name}」を図鑑のシークレット枠に登録しました！`, 'success');
           }}
         />
+      )}
+
+      {loginBonusModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/88 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-gradient-to-b from-amber-950 via-slate-900 to-slate-950 border-2 border-amber-400 rounded-3xl p-6 text-center space-y-4 shadow-2xl">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400 text-slate-950 text-xs font-black">
+              <Gift className="w-3.5 h-3.5" />
+              <span>ログインボーナス！</span>
+            </span>
+
+            <div className="space-y-1">
+              <h3 className="text-xl font-black text-white">
+                {loginBonusModal.day}日目おめでとう！
+              </h3>
+              <p className="text-sm font-black text-amber-300 flex items-center justify-center gap-1">
+                <Coins className="w-4 h-4 text-amber-400" />
+                <span>+{loginBonusModal.rewardCoins} コイン獲得！</span>
+              </p>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 pt-1">
+              {[
+                { day: 1, coins: 3 },
+                { day: 2, coins: 3 },
+                { day: 3, coins: 5 }
+              ].map((step) => {
+                const isDone = step.day <= loginBonusModal.day;
+                const isToday = step.day === loginBonusModal.day;
+                return (
+                  <div
+                    key={step.day}
+                    className={`rounded-2xl p-3 border flex flex-col items-center gap-1 transition ${
+                      isToday
+                        ? 'bg-amber-400/25 border-amber-400 shadow-lg shadow-amber-400/20 scale-105'
+                        : isDone
+                        ? 'bg-emerald-950/50 border-emerald-400/40'
+                        : 'bg-slate-950/80 border-slate-800 opacity-60'
+                    }`}
+                  >
+                    <span className="text-[10px] font-bold text-slate-300">{step.day}日目</span>
+                    <Coins className={`w-5 h-5 ${isDone ? 'text-amber-400' : 'text-slate-600'}`} />
+                    <span className={`text-xs font-black ${isToday ? 'text-amber-300' : isDone ? 'text-emerald-300' : 'text-slate-400'}`}>
+                      +{step.coins}枚
+                    </span>
+                    {isDone && (
+                      <span className="text-[9px] font-black text-emerald-300">
+                        {isToday ? 'GET!' : '受取済'}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            <p className="text-[11px] text-slate-300 leading-relaxed">
+              {loginBonusModal.isBigDay
+                ? '3日目ボーナス達成！明日はまた1日目（+3コイン）からスタートです！'
+                : '毎日ログインして3日目の +5コイン を目指そう！'}
+            </p>
+
+            <button
+              type="button"
+              onClick={() => setLoginBonusModal(null)}
+              className="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-400 to-lime-400 text-slate-950 font-black text-sm shadow-lg hover:brightness-105 active:scale-[0.98] transition"
+            >
+              受け取って学習する！
+            </button>
+          </div>
+        </div>
       )}
 
       {selectedDexStage && (
