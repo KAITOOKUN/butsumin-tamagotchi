@@ -5814,7 +5814,8 @@ function ButsuminStudyMain() {
     return allStudents
       .filter((s) => s && s.nickname)
       .filter((s) => (rankingGradeFilter === 'all' ? true : s.grade === rankingGradeFilter))
-      .map((s) => {
+      .map((raw) => {
+        const s = meRecord && raw.id === meRecord.id ? { ...raw, ...meRecord } : raw;
         const validWeekly = s.lastWeekKey === currentWeekKey ? s.weeklyPoints || 0 : 0;
         const validMonthly = s.lastMonthKey === currentMonthKey ? s.monthlyPoints || 0 : 0;
         const validFiscal = s.lastFiscalYearKey === currentFiscalYearKey ? s.fiscalYearPoints || 0 : 0;
@@ -5852,8 +5853,7 @@ function ButsuminStudyMain() {
       .sort((a, b) =>
         b.displayPoints !== a.displayPoints ? b.displayPoints - a.displayPoints : (b.totalMinutes || 0) - (a.totalMinutes || 0)
       );
-  }, [allStudents, rankingGradeFilter, rankingPeriod, currentWeekKey, currentMonthKey, currentFiscalYearKey, resolvedStages, stageMap, allSecretCharacters]);
-
+  }, [allStudents, meRecord, rankingGradeFilter, rankingPeriod, currentWeekKey, currentMonthKey, currentFiscalYearKey, resolvedStages, stageMap, allSecretCharacters]);
   const myRank = useMemo(() => {
     if (!meRecord) return null;
     const idx = rankingList.findIndex((s) => s.id === meRecord.id);
