@@ -714,46 +714,63 @@ const syncAppConfigToFirestore = async (cfg) => {
 const syncStudentRecordToFirestore = async (record) => {
   if (!firebaseDb || !record?.id) return { ok: false, error: 'Firebase未初期化' };
   const normalizedTransferCode = normalizeTransferCode(record.transferCode || '');
-  const normalizedRecord = {
+  const cleanObject = (obj) =>
+    Object.fromEntries(Object.entries(obj).filter(([, value]) => value !== undefined));
+
+  const normalizedRecord = cleanObject({
     ...record,
     transferCode: normalizedTransferCode
-  };
+  });
+
+  const leaderboardPayload = cleanObject({
+    id: record.id,
+    grade: record.grade,
+    classNum: record.classNum || '1組',
+    studentNumber: String(record.studentNumber || '1'),
+    fullName: record.fullName || '',
+    nickname: record.nickname,
+    transferCode: normalizedTransferCode,
+    totalPoints: record.totalPoints,
+    weeklyPoints: record.weeklyPoints || 0,
+    monthlyPoints: record.monthlyPoints,
+    fiscalYearPoints: record.fiscalYearPoints,
+    lastWeekKey: record.lastWeekKey || '',
+    lastMonthKey: record.lastMonthKey,
+    lastFiscalYearKey: record.lastFiscalYearKey,
+    totalMinutes: record.totalMinutes,
+    level: record.level,
+    stageNumber: record.stageNumber,
+    highestStage: record.highestStage,
+    equippedSecretId: record.equippedSecretId,
+    equippedStageNumber: record.equippedStageNumber,
+    unlockedSecretIds: record.unlockedSecretIds,
+    updatedAt: record.updatedAt || Date.now()
+  });
+
+  let studentErr = null;
+  let leaderboardErr = null;
+
   try {
     await setDoc(doc(firebaseDb, 'students', record.id), normalizedRecord, { merge: true });
-    await setDoc(
-      doc(firebaseDb, 'leaderboard', record.id),
-      {
-        id: record.id,
-        grade: record.grade,
-        classNum: record.classNum || '1組',
-        studentNumber: String(record.studentNumber || '1'),
-        fullName: record.fullName || '',
-        nickname: record.nickname,
-        transferCode: normalizedTransferCode,
-        totalPoints: record.totalPoints,
-        weeklyPoints: record.weeklyPoints || 0,
-        monthlyPoints: record.monthlyPoints,
-        fiscalYearPoints: record.fiscalYearPoints,
-        lastWeekKey: record.lastWeekKey || '',
-        lastMonthKey: record.lastMonthKey,
-        lastFiscalYearKey: record.lastFiscalYearKey,
-        totalMinutes: record.totalMinutes,
-        level: record.level,
-        stageNumber: record.stageNumber,
-        highestStage: record.highestStage,
-        equippedSecretId: record.equippedSecretId,
-        equippedStageNumber: record.equippedStageNumber,
-        unlockedSecretIds: record.unlockedSecretIds,
-        updatedAt: record.updatedAt || Date.now()
-      },
-      { merge: true }
-    );
-    return { ok: true };
   } catch (err) {
-    const code = err?.code || err?.message || 'unknown-error';
-    console.warn('Firestore student sync error:', err);
-    return { ok: false, error: String(code) };
+    studentErr = err?.code || err?.message || 'students-write-error';
+    console.warn('Firestore students sync error:', err);
   }
+
+  try {
+    await setDoc(doc(firebaseDb, 'leaderboard', record.id), leaderboardPayload, { merge: true });
+  } catch (err) {
+    leaderboardErr = err?.code || err?.message || 'leaderboard-write-error';
+    console.warn('Firestore leaderboard sync error:', err);
+  }
+
+  if (leaderboardErr) {
+    return { ok: false, error: String(leaderboardErr) };
+  }
+  if (studentErr) {
+    return { ok: true, warning: String(studentErr) };
+  }
+  return { ok: true };
 };
 
 const syncStudyingPresenceToFirestore = async (studentId, isStudyingNow) => {
