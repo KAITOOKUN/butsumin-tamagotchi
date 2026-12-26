@@ -926,7 +926,7 @@ const sanitizeStudentRecord = (raw) => {
     equippedSecretId: String(raw.equippedSecretId || ''),
     equippedStageNumber: raw.equippedStageNumber ?? null,
     isStudying: Boolean(raw.isStudying),
-    showOnlineStatus: raw.showOnlineStatus !== false,
+    showOnlineStatus: true,
     studyingUpdatedAt: Number(raw.studyingUpdatedAt) || 0,
     evolutionBranch: EVOLUTION_BRANCHES[raw.evolutionBranch] ? raw.evolutionBranch : '',
     careMissCount: Math.max(0, Number(raw.careMissCount) || 0),
@@ -1079,7 +1079,7 @@ const syncStudentRecordToFirestore = async (record) => {
     equippedSecretId: record.equippedSecretId,
     equippedStageNumber: record.equippedStageNumber,
     unlockedSecretIds: record.unlockedSecretIds,
-    showOnlineStatus: record.showOnlineStatus !== false,
+    showOnlineStatus: true,
     updatedAt: record.updatedAt || Date.now()
   });
 
@@ -5442,7 +5442,7 @@ function ButsuminStudyMain() {
       nickname: editNickname.trim(),
       targetSchool: editTargetSchool.trim(),
       monthlyGoal: editMonthlyGoal.trim(),
-      showOnlineStatus: editShowOnlineStatus
+      showOnlineStatus: true
     });
     setShowProfileModal(false);
     showToast('プロフィールを更新しました', 'success');
@@ -8568,33 +8568,6 @@ function ButsuminStudyMain() {
               <p className="text-xs text-lime-400 font-bold mt-1">
                 {formatPoints(mySelectedPeriodPoints)} pt（Lv.{currentLevel} / {formatMinutes(totalMinutes)}）
               </p>
-              <button
-                type="button"
-                onClick={() => {
-                  const nextVal = !(meRecord.showOnlineStatus !== false);
-                  upsertStudent(meRecord.id, { showOnlineStatus: nextVal });
-                  showToast(
-                    nextVal
-                      ? 'オンライン表示（勉強中の緑の点）をONにしました'
-                      : 'オンライン表示（勉強中の緑の点）をOFFにしました',
-                    'info'
-                  );
-                }}
-                className={`mt-2 px-2.5 py-1 rounded-xl border text-[10px] font-extrabold inline-flex items-center gap-1.5 transition ${
-                  meRecord.showOnlineStatus !== false
-                    ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200'
-                    : 'bg-slate-900/80 border-slate-700 text-slate-400'
-                }`}
-              >
-                <span
-                  className={`w-2 h-2 rounded-full ${
-                    meRecord.showOnlineStatus !== false ? 'bg-emerald-400' : 'bg-slate-500'
-                  }`}
-                />
-                <span>
-                  オンライン表示：{meRecord.showOnlineStatus !== false ? 'ON' : 'OFF'}
-                </span>
-              </button>
             </div>
             <div className="bg-slate-950/40 p-2 rounded-2xl border border-white/10 shrink-0">
               <ButsuminArt
