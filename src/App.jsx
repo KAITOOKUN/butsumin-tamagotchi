@@ -385,132 +385,132 @@ const BRANCH_STAGE_PRESETS = {
     13: {
       name: '探究のトラベラーぶつみん',
       evoMsg: '虫眼鏡と地図を片手に、探究のトラベラーぶつみんに進化しました！',
-      desc: '校庭の小さな法則や足跡を見逃さないフィールド科学者。疑問をそのままにせず、手を動かして確かめる姿勢がすべての発見の起点になる。「どうしてだろう？」という純粋なワクワクが、今日も新しい実験の扉を開いている。'
+      desc: '校庭の小さな法則や足跡を見逃さないフィールド科学者。疑問をそのままにせず、手を動かして確かめる姿勢がすべての発見の起点になる。'
     },
     14: {
       name: '探究のナイトぶつみん',
       evoMsg: '剣と盾を構え、探究のナイトぶつみんに進化しました！',
-      desc: '仮説という剣と検証という盾を携えた若き理系チャレンジャー。難問の壁にもひるまず、論理の筋道で未知を切り拓いていく。計算ミスや失敗すら大切なデータとして受け止め、次の一手をより鋭く研ぎ澄ます。'
+      desc: '仮説という剣と検証という盾を携えた若き理系チャレンジャー。難問の壁にもひるまず、論理の筋道で未知を切り拓いていく。'
     },
     15: {
       name: '探究のメイジぶつみん',
       evoMsg: '星の杖と魔導書を掲げ、探究のメイジぶつみんに進化しました！',
-      desc: '宇宙の秩序と数式のページを読み解く知の案内人。複雑な現象をわかりやすく噛み砕き、仲間の思考まで明るく照らし出す。美しい解法にたどり着いた瞬間のきらめきが、学ぶことの本当の楽しさを教えてくれる。'
+      desc: '宇宙の秩序と数式のページを読み解く知の案内人。複雑な現象をわかりやすく噛み砕き、仲間の思考まで明るく照らし出す。'
     },
     16: {
-      name: '探究のDXぶつみん',
-      evoMsg: 'ホログラムとドローンを展開し、探究のDXぶつみんに進化しました！',
-      desc: 'データを自在に操り、未来を切り拓くデジタル探究者。空中のホログラムでグラフや波形を瞬時に解析し、どんな難題にも最新のテクノロジーと論理で最適解を導き出す。小さなドローンと連携して情報を集めながら、学びの効率を極限まで高めていく。'
+      name: '探究のヒーローぶつみん',
+      evoMsg: '閃光の拳を突き上げ、探究のヒーローぶつみんに進化しました！',
+      desc: '軌道計算と瞬発力を極めた理系ヒーロー。積み上げた演習量を推進力に変え、狙ったゴールへ一直線に突き進む。'
     }
   },
   arts: {
     13: {
       name: '言霊のリーディングぶつみん',
       evoMsg: '栞と本を手に、言霊のリーディングぶつみんに進化しました！',
-      desc: '物語の断片や新しい単語を集める小さな旅人。行間のニュアンスを丁寧にすくい上げ、自分の言葉で世界を描き始めている。ページをめくるたびに心の引き出しが増え、まだ見ぬ景色への憧れがふくらんでいく。'
+      desc: '物語の断片や新しい単語を集める小さな旅人。行間のニュアンスを丁寧にすくい上げ、自分の言葉で世界を描き始めている。'
     },
     14: {
       name: '言霊のナビゲーターぶつみん',
       evoMsg: '地球儀と世界地図を広げ、言霊のナビゲーターぶつみんに進化しました！',
-      desc: '時代と心の機微を見つめる表現の守護者。対立する視点や背景を深く汲み取り、説得力のある言葉へと昇華させる。歴史の糸と現代の出来事をつなぐ観察眼が、確かな教養の土台を形づくっている。'
+      desc: '時代と心の機微を見つめる表現の守護者。対立する視点や背景を深く汲み取り、説得力のある言葉へと昇華させる。'
     },
     15: {
       name: '言霊のジャーニーぶつみん',
       evoMsg: 'トランクとパスポートを携え、言霊のジャーニーぶつみんに進化しました！',
-      desc: '旅先の風景と人の声を記録する言葉の探検家。異文化の息吹を胸に、学びの意味を未来へ語り継ぐ存在だ。トランクいっぱいに詰まった見聞と感性が、どんな相手とも心を通わせる架け橋になる。'
+      desc: '旅先の風景と人の声を記録する言葉の探検家。異文化の息吹を胸に、学びの意味を未来へ語り継ぐ存在だ。'
     },
     16: {
       name: '言霊のカリグラファーぶつみん',
       evoMsg: '光る万年筆と巻物を掲げ、言霊のカリグラファーぶつみんに進化しました！',
-      desc: 'ラスト一文で勝負を決める表現の切り札。磨いた語彙と構成力で論点を射抜き、読み手の心を鮮やかに貫く。丁寧に綴られた言葉の一文字一文字が、強い想いと確かな知性の証として輝き続ける。'
+      desc: 'ラスト一文で勝負を決める表現の切り札。磨いた語彙と構成力で論点を射抜き、読み手の心を鮮やかに貫く。'
     }
   },
   morning: {
     13: {
       name: '疾風のスカウトぶつみん',
       evoMsg: '朝露を蹴って、疾風のスカウトぶつみんに進化しました！',
-      desc: '誰よりも早く机に向かう早起きランナー。最初の1時間の集中を味方につけ、軽やかなフットワークで課題を次々クリアする。朝日を浴びながら開く参考書のページは、一日を勝利へ導く最高のスタートラインだ。'
+      desc: '誰よりも早く机に向かう早起きランナー。最初の1時間の集中を味方につけ、軽やかなフットワークで課題を次々クリアする。'
     },
     14: {
       name: '疾風のブレイドぶつみん',
       evoMsg: '音速の踏み込みで、疾風のブレイドぶつみんに進化しました！',
-      desc: '迷う前に手を動かす実践派の剣士。短いスキマ時間も見逃さず、反復の回転数でライバルに差をつける。スパッと要点を切り分ける鋭い判断力が、限られた時間を何倍もの密度へと変えていく。'
+      desc: '迷う前に手を動かす実践派の剣士。短いスキマ時間も見逃さず、反復の回転数でライバルに差をつける。'
     },
     15: {
       name: '疾風のウィザードぶつみん',
       evoMsg: '朝焼けの陣を敷き、疾風のウィザードぶつみんに進化しました！',
-      desc: '圧倒的なペースメーカーとして周囲を牽引する存在。その背中を見るだけで、みんなが自然と集中モードに入れる。軽やかなリズムで難題を解き進める姿は、まさに朝焼けに舞う魔法そのものだ。'
+      desc: '圧倒的なペースメーカーとして周囲を牽引する存在。その背中を見るだけで、みんなが自然と集中モードに入れる。'
     },
     16: {
       name: '疾風のダッシュぶつみん',
       evoMsg: '閃光の一撃で、疾風のダッシュぶつみんに進化しました！',
-      desc: '開始のホイッスルと同時にギアを最大まで上げるスプリンター。集中力の持続と決断力で、本番でも先手必勝を掴む。追い風を味方につけたトップスピードは、もう誰にも止めることができない。'
+      desc: '開始のホイッスルと同時にギアを最大まで上げるスプリンター。集中力の持続と決断力で、本番でも先手必勝を掴む。'
     }
   },
   balance: {
     13: {
       name: '伝説のコンパスぶつみん',
       evoMsg: '黄金の均衡を宿し、伝説のコンパスぶつみんに進化しました！',
-      desc: '基礎のすべてを欠かさず吸収した模範的探検家。得意も苦手も丸ごと抱え込み、揺るがない土台を築いている。どの方向へ進んでも迷わない正確な方位磁針が、長い受験の旅を力強く支えている。'
+      desc: '基礎のすべてを欠かさず吸収した模範的探検家。得意も苦手も丸ごと抱え込み、揺るがない土台を築いている。'
     },
     14: {
       name: '伝説のパラディンぶつみん',
       evoMsg: '王者の風格を纏い、伝説のパラディンぶつみんに進化しました！',
-      desc: '攻守のバランスに優れた孤高の騎士。日々のケアと学習を両立させた実績が、静かで確かな自信となっている。体調管理さえ戦略の一部に組み込み、いつでも最高のパフォーマンスを引き出すことができる。'
+      desc: '攻守のバランスに優れた孤高の騎士。日々のケアと学習を両立させた実績が、静かで確かな自信となっている。'
     },
     15: {
       name: '伝説のセージぶつみん',
       evoMsg: '星々の加護を受け、伝説のセージぶつみんに進化しました！',
-      desc: '全領域の知恵を束ねる大賢者。どんな課題が来ても慌てず最適解を導き、学園全体の基準点を引き上げる。一つの知識を別の教科と結びつける視点が、学びの奥行きを何倍にも広げている。'
+      desc: '全領域の知恵を束ねる大賢者。どんな課題が来ても慌てず最適解を導き、学園全体の基準点を引き上げる。'
     },
     16: {
       name: '伝説のブレイバーぶつみん',
       evoMsg: '完璧な軌跡を描き、伝説のブレイバーぶつみんに進化しました！',
-      desc: '死角なしのオールラウンダー。継続・体調・教科バランスすべてを高い次元で噛み合わせ、大舞台で輝きを放つ。積み上げてきた日々そのものが最強の武器となり、どんな逆境も希望へと塗り替えていく。'
+      desc: '死角なしのオールラウンダー。継続・体調・教科バランスすべてを高い次元で噛み合わせ、大舞台で輝きを放つ。'
     }
   },
   wild: {
     13: {
       name: '自由のスリーパーぶつみん',
       evoMsg: '枕を抱えてふわり、自由のスリーパーぶつみんに進化しました！',
-      desc: '休息も学びのうちと楽しむマイペースな存在。しっかり充電して自分のリズムを守りながら、着実に力を蓄えている。焦らず肩の力を抜いて取り組むからこそ、ここぞという時に驚くほどの集中力を発揮する。'
+      desc: '休息も学びのうちと楽しむマイペースな存在。しっかり充電して自分のリズムを守りながら、着実に力を蓄えている。'
     },
     14: {
       name: '自由のフローラぶつみん',
       evoMsg: '花と蝶に囲まれ、自由のフローラぶつみんに進化しました！',
-      desc: '寄り道や季節の彩りから発想を得るお散歩タイプ。気負わない笑顔で周囲を和ませ、独自の視点で壁をすり抜ける。何気ない日常の発見をアイデアに変える柔らかさが、学びをもっと豊かなものにしていく。'
+      desc: '寄り道や季節の彩りから発想を得るお散歩タイプ。気負わない笑顔で周囲を和ませ、独自の視点で壁をすり抜ける。'
     },
     15: {
       name: '自由のミンストレルぶつみん',
       evoMsg: 'ギターをかき鳴らし、自由のミンストレルぶつみんに進化しました！',
-      desc: '枠にはまらない音色の旅人。肩の力を抜いた自然体のリズムが、勉強に煮詰まった仲間の心までふっと軽くする。自分だけのテンポを大切にしながら、楽しみと努力を軽やかに両立させている。'
+      desc: '枠にはまらない音色の旅人。肩の力を抜いた自然体のリズムが、勉強に煮詰まった仲間の心までふっと軽くする。'
     },
     16: {
       name: '自由のライダーぶつみん',
       evoMsg: 'スケートボードで疾走し、自由のライダーぶつみんに進化しました！',
-      desc: '自分だけのラインを描くトリックスター。最後まで楽しむ心を忘れず、思いがけない角度から勝利をさらう。どんな坂道も遊び心で乗りこなす軽やかさが、誰も見たことのない未来へ導いてくれる。'
+      desc: '自分だけのラインを描くトリックスター。最後まで楽しむ心を忘れず、思いがけない角度から勝利をさらう。'
     }
   },
   standard: {
     13: {
       name: '小学生ぶつみん',
       evoMsg: 'ランドセル姿に！小学生ぶつみんに進化しました。',
-      desc: '質量少し増のランドセルを背負う学習者。日々の観測と反復練習で基礎的な保存則をノートに刻み、今日の積み重ねが未来の力になると知っている。チャイムが鳴る前から机に向かい、新しい公式に出会うたびに瞳を輝かせている。'
+      desc: '質量少し増のランドセルを背負う学習者。日々の観測と反復練習で基礎的な保存則をノートに刻み、今日の積み重ねが未来の力になると知っている。'
     },
     14: {
       name: '中学生ぶつみん',
       evoMsg: '少し大人びた？中学生ぶつみんに進化しました。',
-      desc: '表面は静穏でも内部に高いポテンシャルを秘める成長期。見えない張力や迷いの中で思考を深め、自分が本当に目指したい進路を描き始めている。部活と勉強の合間に見せる真剣な眼差しが、確かな自立への第一歩となっている。'
+      desc: '表面は静穏でも内部に高いポテンシャルを秘める成長期。見えない張力や迷いの中で思考を深め、自分が本当に目指したい進路を描き始めている。'
     },
     15: {
       name: 'リーダーぶつみん',
       evoMsg: '頼れる存在！リーダーぶつみんに進化しました。',
-      desc: 'マントをなびかせる求心力の塊。周囲のベクトルを束ねて集団を同じ向きへ加速させ、きみが頑張る姿勢も誰かを勇気づける光になっている。どんな難局でも背中でチームを引っ張り、仲間の小さな変化にもすぐ気づける優しさを持つ。'
+      desc: 'マントをなびかせる求心力の塊。周囲のベクトルを束ねて集団を同じ向きへ加速させ、きみが頑張る姿勢も誰かを勇気づける光になっている。'
     },
     16: {
       name: 'ストライカーぶつみん',
       evoMsg: 'ナイスシュート！ストライカーぶつみんに進化しました。',
-      desc: '放物線と運動量を読み切る情熱的なアスリート。狙った軌道へ力を一点集中させてゴールを貫き、練習で磨いたフォームは本番でも揺るがない。勝負どころで迷いなく踏み込む大胆さの裏には、誰よりも地道な反復の記憶がある。'
+      desc: '放物線と運動量を読み切る情熱的なアスリート。狙った軌道へ力を一点集中させてゴールを貫き、練習で磨いたフォームは本番でも揺るがない。'
     }
   }
 };
@@ -926,7 +926,7 @@ const sanitizeStudentRecord = (raw) => {
     equippedSecretId: String(raw.equippedSecretId || ''),
     equippedStageNumber: raw.equippedStageNumber ?? null,
     isStudying: Boolean(raw.isStudying),
-    showOnlineStatus: true,
+    showOnlineStatus: raw.showOnlineStatus !== false,
     studyingUpdatedAt: Number(raw.studyingUpdatedAt) || 0,
     evolutionBranch: EVOLUTION_BRANCHES[raw.evolutionBranch] ? raw.evolutionBranch : '',
     careMissCount: Math.max(0, Number(raw.careMissCount) || 0),
@@ -1079,7 +1079,7 @@ const syncStudentRecordToFirestore = async (record) => {
     equippedSecretId: record.equippedSecretId,
     equippedStageNumber: record.equippedStageNumber,
     unlockedSecretIds: record.unlockedSecretIds,
-    showOnlineStatus: true,
+    showOnlineStatus: record.showOnlineStatus !== false,
     updatedAt: record.updatedAt || Date.now()
   });
 
@@ -5442,7 +5442,7 @@ function ButsuminStudyMain() {
       nickname: editNickname.trim(),
       targetSchool: editTargetSchool.trim(),
       monthlyGoal: editMonthlyGoal.trim(),
-      showOnlineStatus: true
+      showOnlineStatus: editShowOnlineStatus
     });
     setShowProfileModal(false);
     showToast('プロフィールを更新しました', 'success');
@@ -8568,6 +8568,33 @@ function ButsuminStudyMain() {
               <p className="text-xs text-lime-400 font-bold mt-1">
                 {formatPoints(mySelectedPeriodPoints)} pt（Lv.{currentLevel} / {formatMinutes(totalMinutes)}）
               </p>
+              <button
+                type="button"
+                onClick={() => {
+                  const nextVal = !(meRecord.showOnlineStatus !== false);
+                  upsertStudent(meRecord.id, { showOnlineStatus: nextVal });
+                  showToast(
+                    nextVal
+                      ? 'オンライン表示（勉強中の緑の点）をONにしました'
+                      : 'オンライン表示（勉強中の緑の点）をOFFにしました',
+                    'info'
+                  );
+                }}
+                className={`mt-2 px-2.5 py-1 rounded-xl border text-[10px] font-extrabold inline-flex items-center gap-1.5 transition ${
+                  meRecord.showOnlineStatus !== false
+                    ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200'
+                    : 'bg-slate-900/80 border-slate-700 text-slate-400'
+                }`}
+              >
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    meRecord.showOnlineStatus !== false ? 'bg-emerald-400' : 'bg-slate-500'
+                  }`}
+                />
+                <span>
+                  オンライン表示：{meRecord.showOnlineStatus !== false ? 'ON' : 'OFF'}
+                </span>
+              </button>
             </div>
             <div className="bg-slate-950/40 p-2 rounded-2xl border border-white/10 shrink-0">
               <ButsuminArt
@@ -10664,6 +10691,36 @@ function ButsuminStudyMain() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {confirmAction && (
+        <div className="fixed inset-0 z-[60] bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-slate-900 border-2 border-rose-500/70 rounded-3xl p-5 shadow-2xl space-y-4">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+              <div className="min-w-0 space-y-1">
+                <h3 className="text-sm font-black text-rose-200">{confirmAction.title}</h3>
+                <p className="text-xs text-slate-200 leading-relaxed">{confirmAction.message}</p>
+              </div>
+            </div>
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setConfirmAction(null)}
+                className="flex-1 py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold"
+              >
+                キャンセル
+              </button>
+              <button
+                type="button"
+                onClick={() => confirmAction.onConfirm && confirmAction.onConfirm()}
+                className="flex-1 py-2.5 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black shadow-lg"
+              >
+                実行する
+              </button>
+            </div>
           </div>
         </div>
       )}
