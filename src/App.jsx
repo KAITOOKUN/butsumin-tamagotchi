@@ -6722,17 +6722,11 @@ function ButsuminStudyMain() {
                         />
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2">
-                            <span className="px-2 py-0.5 rounded-md bg-slate-800 text-blue-300 text-[11px] font-bold shrink-0">
-                              {student.grade || '高1'}
-                            </span>
-                            <p className="text-base font-black text-white truncate">{student.nickname}</p>
-                            {student.isStudying && student.studyingUpdatedAt && nowMs - student.studyingUpdatedAt <= 5 * 60 * 1000 && (
-                              <span
-                                className="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)] animate-pulse shrink-0"
-                                title="勉強中"
-                              />
-                            )}
-                          </div>
+                          <span className="px-2 py-0.5 rounded-md bg-slate-800 text-blue-300 text-[11px] font-bold shrink-0">
+                            {student.grade || '高1'}
+                          </span>
+                          <p className="text-base font-black text-white truncate">{student.nickname}</p>
+                        </div>
                           <p className="text-[11px] text-slate-400 font-bold mt-0.5">
                             Lv.{stProg.level} • 累計 {formatMinutes(student.totalMinutes || 0)}
                           </p>
@@ -8807,12 +8801,6 @@ function ButsuminStudyMain() {
                             {student.grade || '高1'}
                           </span>
                           <p className="text-sm font-bold text-white truncate">{student.nickname}</p>
-                          {student.isStudying && student.studyingUpdatedAt && nowMs - student.studyingUpdatedAt <= 5 * 60 * 1000 && (
-                            <span
-                              className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)] animate-pulse shrink-0"
-                              title="勉強中"
-                            />
-                          )}
                         </div>
                         <p className="text-[11px] text-slate-400 mt-0.5">
                           Lv.{stProg.level} • {formatMinutes(student.totalMinutes || 0)}
