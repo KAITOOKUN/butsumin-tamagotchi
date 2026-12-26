@@ -9469,7 +9469,15 @@ function ButsuminStudyMain() {
                   activeBranchKey !== 'default'
                     ? BRANCH_STAGE_PRESETS[activeBranchKey]?.[stage.stageNumber] || {}
                     : {};
-                const displayImg = bOv.imageUrl || bOv.customImageUrl || stage.customImageUrl || null;
+                const defaultBranchImageUrl =
+                  activeBranchKey === 'default' || activeBranchKey === 'standard'
+                    ? `./images/stage_${String(stage.stageNumber).padStart(2, '0')}.png`
+                    : `./images/stage_${String(stage.stageNumber).padStart(2, '0')}_${activeBranchKey}.png`;
+                const displayImg =
+                  bOv.imageUrl ||
+                  bOv.customImageUrl ||
+                  (activeBranchKey === 'default' ? stage.customImageUrl : '') ||
+                  defaultBranchImageUrl;
                 const displayName =
                   bOv.name !== undefined
                     ? bOv.name
