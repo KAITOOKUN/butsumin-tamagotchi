@@ -284,7 +284,7 @@ const DEFAULT_EVOLUTION_STAGES = (() => {
     { st: 9, lv: 26, name: '積み木ぶつみん', cat: '幼年期', evoMsg: '器用になったよ！積み木ぶつみんに進化しました。', desc: '剛体と重力のバランスを毎日夢中で実験中。崩壊と再構築を繰り返しながら構造の安定性を学ぶ姿は、失敗を恐れない小さな科学者のようだ。' },
     { st: 10, lv: 30, name: 'よちよちぶつみん', cat: '幼年期', evoMsg: 'ついに立ったよ！よちよちぶつみんに進化しました。', desc: '倒立振子のように揺れながらもついに立ち上がった姿。微小な外乱に耐える制御を身につけ、不安定さを乗り越えて自立への道を歩み始めた。' },
     { st: 11, lv: 34, name: 'のびのびぶつみん', cat: '幼年期', evoMsg: '笑顔満開！のびのびぶつみんに進化しました。', desc: '物理でいう自由度が一気に広がった幼児期。発散するほどの元気と新しい法則を受け入れる柔らかな心で、きみの学びとともに笑顔を輝かせる。' },
-    { st: 12, lv: 38, name: 'サナギぶつみん', cat: '変態期・分岐前', evoMsg: '虹色の繭に包まれ、サナギぶつみんに進化しました！次の進化で運命の分岐が始まる……！', desc: 'どんな姿にもなれる無限の可能性を秘め、虹色に輝く繭の中で力を蓄えている状態。これまでの学習スタイルや日々の積み重ねがエネルギーとなって共鳴し始めている。次にこの繭を破るとき、きみだけのルートへと運命の分岐が訪れる！' },
+    { st: 12, lv: 38, name: '幼稚園ぶつみん', cat: 'キッズ期', evoMsg: 'おでかけ準備完了！幼稚園ぶつみんに進化しました。', desc: '通園バッグと蝶ネクタイをまとった元気な園児。他者との相互作用を通じて社会という場を感じ始め、毎日たくさんの発見を持ち帰ってくる。' },
     { st: 13, lv: 42, name: '小学生ぶつみん', cat: 'キッズ期', evoMsg: 'ランドセル姿に！小学生ぶつみんに進化しました。', desc: '質量少し増のランドセルを背負う学習者。日々の観測と反復練習で基礎的な保存則をノートに刻み、今日の積み重ねが未来の力になると知っている。' },
     { st: 14, lv: 46, name: '中学生ぶつみん', cat: '学生期', evoMsg: '少し大人びた？中学生ぶつみんに進化しました。', desc: '表面は静穏でも内部に高いポテンシャルを秘める成長期。見えない張力や迷いの中で思考を深め、自分が本当に目指したい進路を描き始めている。' },
     { st: 15, lv: 50, name: 'リーダーぶつみん', cat: '学生期', evoMsg: '頼れる存在！リーダーぶつみんに進化しました。', desc: 'マントをなびかせる求心力の塊。周囲のベクトルを束ねて集団を同じ向きへ加速させ、きみが頑張る姿勢も誰かを勇気づける光になっている。' },
@@ -333,7 +333,7 @@ const EVOLUTION_BRANCHES = {
     label: '伝説・バランス型',
     shortLabel: '伝説ルート',
     badgeClass: 'bg-amber-400/20 border-amber-400/50 text-amber-200',
-    prefix: '',
+    prefix: '伝説の',
     baseWeight: 1.0,
     hint: '5教科すべてに記録があり、連続7日以上＆お世話ミスなしで確率アップ！',
     descBonus: '【伝説・バランス型ルート】全教科をバランスよく、毎日休まず積み上げた最上位の進化系譜。'
@@ -343,7 +343,7 @@ const EVOLUTION_BRANCHES = {
     label: '朝型・スピード型',
     shortLabel: '朝型ルート',
     badgeClass: 'bg-orange-400/20 border-orange-400/50 text-orange-200',
-    prefix: '',
+    prefix: '疾風の',
     baseWeight: 1.0,
     hint: '朝学習ボーナスでの記録、または1日3時間以上の集中達成で確率アップ！',
     descBonus: '【朝型・スピード型ルート】朝の静けさや圧倒的な集中力で加速するスピード系の進化系譜。'
@@ -353,7 +353,7 @@ const EVOLUTION_BRANCHES = {
     label: '理数・探究型',
     shortLabel: '理数ルート',
     badgeClass: 'bg-emerald-400/20 border-emerald-400/50 text-emerald-200',
-    prefix: '',
+    prefix: '探究の',
     baseWeight: 1.0,
     hint: '数学＋理科の勉強時間が全体の60%以上で確率アップ！',
     descBonus: '【理数・探究型ルート】論理と実験の精神を磨き上げ、真理を解き明かす理系の進化系譜。'
@@ -363,7 +363,7 @@ const EVOLUTION_BRANCHES = {
     label: '文系・言霊型',
     shortLabel: '文系ルート',
     badgeClass: 'bg-sky-400/20 border-sky-400/50 text-sky-200',
-    prefix: '',
+    prefix: '言霊の',
     baseWeight: 1.0,
     hint: '英語＋国語＋社会の勉強時間が全体の60%以上で確率アップ！',
     descBonus: '【文系・言霊型ルート】言葉と歴史を自在に操り、表現力を極める文系の進化系譜。'
@@ -373,7 +373,7 @@ const EVOLUTION_BRANCHES = {
     label: 'マイペース・自由型',
     shortLabel: '自由ルート',
     badgeClass: 'bg-purple-400/20 border-purple-400/50 text-purple-200',
-    prefix: '',
+    prefix: '自由の',
     baseWeight: 1.0,
     hint: '自分のペースで伸び伸びと学び続けると確率アップ！',
     descBonus: '【マイペース・自由型ルート】型にとらわれず、自分だけの歩幅で大きく成長する進化系譜。'
@@ -383,111 +383,111 @@ const EVOLUTION_BRANCHES = {
 const BRANCH_STAGE_PRESETS = {
   science: {
     13: {
-      name: 'トラベラーぶつみん',
-      evoMsg: '虫眼鏡と地図を片手に、トラベラーぶつみんに進化しました！',
+      name: '探究のトラベラーぶつみん',
+      evoMsg: '虫眼鏡と地図を片手に、探究のトラベラーぶつみんに進化しました！',
       desc: '校庭の小さな法則や足跡を見逃さないフィールド科学者。疑問をそのままにせず、手を動かして確かめる姿勢がすべての発見の起点になる。「どうしてだろう？」という純粋なワクワクが、今日も新しい実験の扉を開いている。'
     },
     14: {
-      name: 'ナイトぶつみん',
-      evoMsg: '剣と盾を構え、ナイトぶつみんに進化しました！',
+      name: '探究のナイトぶつみん',
+      evoMsg: '剣と盾を構え、探究のナイトぶつみんに進化しました！',
       desc: '仮説という剣と検証という盾を携えた若き理系チャレンジャー。難問の壁にもひるまず、論理の筋道で未知を切り拓いていく。計算ミスや失敗すら大切なデータとして受け止め、次の一手をより鋭く研ぎ澄ます。'
     },
     15: {
-      name: 'メイジぶつみん',
-      evoMsg: '星の杖と魔導書を掲げ、メイジぶつみんに進化しました！',
+      name: '探究のメイジぶつみん',
+      evoMsg: '星の杖と魔導書を掲げ、探究のメイジぶつみんに進化しました！',
       desc: '宇宙の秩序と数式のページを読み解く知の案内人。複雑な現象をわかりやすく噛み砕き、仲間の思考まで明るく照らし出す。美しい解法にたどり着いた瞬間のきらめきが、学ぶことの本当の楽しさを教えてくれる。'
     },
     16: {
-      name: 'DXぶつみん',
-      evoMsg: 'ホログラムとドローンを展開し、DXぶつみんに進化しました！',
+      name: '探究のDXぶつみん',
+      evoMsg: 'ホログラムとドローンを展開し、探究のDXぶつみんに進化しました！',
       desc: 'データを自在に操り、未来を切り拓くデジタル探究者。空中のホログラムでグラフや波形を瞬時に解析し、どんな難題にも最新のテクノロジーと論理で最適解を導き出す。小さなドローンと連携して情報を集めながら、学びの効率を極限まで高めていく。'
     }
   },
   arts: {
     13: {
-      name: 'リーディングぶつみん',
-      evoMsg: '栞と本を手に、リーディングぶつみんに進化しました！',
+      name: '言霊のリーディングぶつみん',
+      evoMsg: '栞と本を手に、言霊のリーディングぶつみんに進化しました！',
       desc: '物語の断片や新しい単語を集める小さな旅人。行間のニュアンスを丁寧にすくい上げ、自分の言葉で世界を描き始めている。ページをめくるたびに心の引き出しが増え、まだ見ぬ景色への憧れがふくらんでいく。'
     },
     14: {
-      name: 'ナビゲーターぶつみん',
-      evoMsg: '地球儀と世界地図を広げ、ナビゲーターぶつみんに進化しました！',
+      name: '言霊のナビゲーターぶつみん',
+      evoMsg: '地球儀と世界地図を広げ、言霊のナビゲーターぶつみんに進化しました！',
       desc: '時代と心の機微を見つめる表現の守護者。対立する視点や背景を深く汲み取り、説得力のある言葉へと昇華させる。歴史の糸と現代の出来事をつなぐ観察眼が、確かな教養の土台を形づくっている。'
     },
     15: {
-      name: 'ジャーニーぶつみん',
-      evoMsg: 'トランクとパスポートを携え、ジャーニーぶつみんに進化しました！',
+      name: '言霊のジャーニーぶつみん',
+      evoMsg: 'トランクとパスポートを携え、言霊のジャーニーぶつみんに進化しました！',
       desc: '旅先の風景と人の声を記録する言葉の探検家。異文化の息吹を胸に、学びの意味を未来へ語り継ぐ存在だ。トランクいっぱいに詰まった見聞と感性が、どんな相手とも心を通わせる架け橋になる。'
     },
     16: {
-      name: 'カリグラファーぶつみん',
-      evoMsg: '光る万年筆と巻物を掲げ、カリグラファーぶつみんに進化しました！',
+      name: '言霊のカリグラファーぶつみん',
+      evoMsg: '光る万年筆と巻物を掲げ、言霊のカリグラファーぶつみんに進化しました！',
       desc: 'ラスト一文で勝負を決める表現の切り札。磨いた語彙と構成力で論点を射抜き、読み手の心を鮮やかに貫く。丁寧に綴られた言葉の一文字一文字が、強い想いと確かな知性の証として輝き続ける。'
     }
   },
   morning: {
     13: {
-      name: 'スカウトぶつみん',
-      evoMsg: '朝露を蹴って、スカウトぶつみんに進化しました！',
+      name: '疾風のスカウトぶつみん',
+      evoMsg: '朝露を蹴って、疾風のスカウトぶつみんに進化しました！',
       desc: '誰よりも早く机に向かう早起きランナー。最初の1時間の集中を味方につけ、軽やかなフットワークで課題を次々クリアする。朝日を浴びながら開く参考書のページは、一日を勝利へ導く最高のスタートラインだ。'
     },
     14: {
-      name: 'ブレイドぶつみん',
-      evoMsg: '音速の踏み込みで、ブレイドぶつみんに進化しました！',
+      name: '疾風のブレイドぶつみん',
+      evoMsg: '音速の踏み込みで、疾風のブレイドぶつみんに進化しました！',
       desc: '迷う前に手を動かす実践派の剣士。短いスキマ時間も見逃さず、反復の回転数でライバルに差をつける。スパッと要点を切り分ける鋭い判断力が、限られた時間を何倍もの密度へと変えていく。'
     },
     15: {
-      name: 'ウィザードぶつみん',
-      evoMsg: '朝焼けの陣を敷き、ウィザードぶつみんに進化しました！',
+      name: '疾風のウィザードぶつみん',
+      evoMsg: '朝焼けの陣を敷き、疾風のウィザードぶつみんに進化しました！',
       desc: '圧倒的なペースメーカーとして周囲を牽引する存在。その背中を見るだけで、みんなが自然と集中モードに入れる。軽やかなリズムで難題を解き進める姿は、まさに朝焼けに舞う魔法そのものだ。'
     },
     16: {
-      name: 'ダッシュぶつみん',
-      evoMsg: '閃光の一撃で、ダッシュぶつみんに進化しました！',
+      name: '疾風のダッシュぶつみん',
+      evoMsg: '閃光の一撃で、疾風のダッシュぶつみんに進化しました！',
       desc: '開始のホイッスルと同時にギアを最大まで上げるスプリンター。集中力の持続と決断力で、本番でも先手必勝を掴む。追い風を味方につけたトップスピードは、もう誰にも止めることができない。'
     }
   },
   balance: {
     13: {
-      name: 'コンパスぶつみん',
-      evoMsg: '黄金の均衡を宿し、コンパスぶつみんに進化しました！',
+      name: '伝説のコンパスぶつみん',
+      evoMsg: '黄金の均衡を宿し、伝説のコンパスぶつみんに進化しました！',
       desc: '基礎のすべてを欠かさず吸収した模範的探検家。得意も苦手も丸ごと抱え込み、揺るがない土台を築いている。どの方向へ進んでも迷わない正確な方位磁針が、長い受験の旅を力強く支えている。'
     },
     14: {
-      name: 'パラディンぶつみん',
-      evoMsg: '王者の風格を纏い、パラディンぶつみんに進化しました！',
+      name: '伝説のパラディンぶつみん',
+      evoMsg: '王者の風格を纏い、伝説のパラディンぶつみんに進化しました！',
       desc: '攻守のバランスに優れた孤高の騎士。日々のケアと学習を両立させた実績が、静かで確かな自信となっている。体調管理さえ戦略の一部に組み込み、いつでも最高のパフォーマンスを引き出すことができる。'
     },
     15: {
-      name: 'セージぶつみん',
-      evoMsg: '星々の加護を受け、セージぶつみんに進化しました！',
+      name: '伝説のセージぶつみん',
+      evoMsg: '星々の加護を受け、伝説のセージぶつみんに進化しました！',
       desc: '全領域の知恵を束ねる大賢者。どんな課題が来ても慌てず最適解を導き、学園全体の基準点を引き上げる。一つの知識を別の教科と結びつける視点が、学びの奥行きを何倍にも広げている。'
     },
     16: {
-      name: 'ブレイバーぶつみん',
-      evoMsg: '完璧な軌跡を描き、ブレイバーぶつみんに進化しました！',
+      name: '伝説のブレイバーぶつみん',
+      evoMsg: '完璧な軌跡を描き、伝説のブレイバーぶつみんに進化しました！',
       desc: '死角なしのオールラウンダー。継続・体調・教科バランスすべてを高い次元で噛み合わせ、大舞台で輝きを放つ。積み上げてきた日々そのものが最強の武器となり、どんな逆境も希望へと塗り替えていく。'
     }
   },
   wild: {
     13: {
-      name: 'スリーパーぶつみん',
-      evoMsg: '枕を抱えてふわり、スリーパーぶつみんに進化しました！',
+      name: '自由のスリーパーぶつみん',
+      evoMsg: '枕を抱えてふわり、自由のスリーパーぶつみんに進化しました！',
       desc: '休息も学びのうちと楽しむマイペースな存在。しっかり充電して自分のリズムを守りながら、着実に力を蓄えている。焦らず肩の力を抜いて取り組むからこそ、ここぞという時に驚くほどの集中力を発揮する。'
     },
     14: {
-      name: 'フローラぶつみん',
-      evoMsg: '花と蝶に囲まれ、フローラぶつみんに進化しました！',
+      name: '自由のフローラぶつみん',
+      evoMsg: '花と蝶に囲まれ、自由のフローラぶつみんに進化しました！',
       desc: '寄り道や季節の彩りから発想を得るお散歩タイプ。気負わない笑顔で周囲を和ませ、独自の視点で壁をすり抜ける。何気ない日常の発見をアイデアに変える柔らかさが、学びをもっと豊かなものにしていく。'
     },
     15: {
-      name: 'ミンストレルぶつみん',
-      evoMsg: 'ギターをかき鳴らし、ミンストレルぶつみんに進化しました！',
+      name: '自由のミンストレルぶつみん',
+      evoMsg: 'ギターをかき鳴らし、自由のミンストレルぶつみんに進化しました！',
       desc: '枠にはまらない音色の旅人。肩の力を抜いた自然体のリズムが、勉強に煮詰まった仲間の心までふっと軽くする。自分だけのテンポを大切にしながら、楽しみと努力を軽やかに両立させている。'
     },
     16: {
-      name: 'ライダーぶつみん',
-      evoMsg: 'スケートボードで疾走し、ライダーぶつみんに進化しました！',
+      name: '自由のライダーぶつみん',
+      evoMsg: 'スケートボードで疾走し、自由のライダーぶつみんに進化しました！',
       desc: '自分だけのラインを描くトリックスター。最後まで楽しむ心を忘れず、思いがけない角度から勝利をさらう。どんな坂道も遊び心で乗りこなす軽やかさが、誰も見たことのない未来へ導いてくれる。'
     }
   },
@@ -926,10 +926,18 @@ const sanitizeStudentRecord = (raw) => {
     equippedSecretId: String(raw.equippedSecretId || ''),
     equippedStageNumber: raw.equippedStageNumber ?? null,
     isStudying: Boolean(raw.isStudying),
-    showOnlineStatus: raw.showOnlineStatus !== false,
+    showOnlineStatus: true,
     studyingUpdatedAt: Number(raw.studyingUpdatedAt) || 0,
     evolutionBranch: EVOLUTION_BRANCHES[raw.evolutionBranch] ? raw.evolutionBranch : '',
+    evolutionRollSeed: String(raw.evolutionRollSeed || ''),
     careMissCount: Math.max(0, Number(raw.careMissCount) || 0),
+    customStreakGoalMinutes: Number(raw.customStreakGoalMinutes) || 0,
+    lastStudyDate: String(raw.lastStudyDate || ''),
+    lastStreakAchievedDate: String(raw.lastStreakAchievedDate || ''),
+    poopCleanedDate: String(raw.poopCleanedDate || ''),
+    revivedDate: String(raw.revivedDate || ''),
+    lastMonthKey: String(raw.lastMonthKey || ''),
+    lastFiscalYearKey: String(raw.lastFiscalYearKey || ''),
     personalMessage: raw.personalMessage && typeof raw.personalMessage === 'object' ? raw.personalMessage : null,
     lastLoginBonusDate: String(raw.lastLoginBonusDate || ''),
     loginBonusCycleDay: Math.max(0, Math.min(3, Number(raw.loginBonusCycleDay) || 0)),
@@ -1079,7 +1087,7 @@ const syncStudentRecordToFirestore = async (record) => {
     equippedSecretId: record.equippedSecretId,
     equippedStageNumber: record.equippedStageNumber,
     unlockedSecretIds: record.unlockedSecretIds,
-    showOnlineStatus: record.showOnlineStatus !== false,
+    showOnlineStatus: true,
     updatedAt: record.updatedAt || Date.now()
   });
 
@@ -2273,7 +2281,7 @@ const EconomyRulesModal = ({ isOpen, onClose, economyConfig, activeBonusMultipli
   const remainingMilestones = eco.timeMilestones.slice(3);
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/88 backdrop-blur-md flex items-center justify-center p-3 sm:p-4">
+    <div className="fixed inset-0 z-[70] bg-slate-950/88 backdrop-blur-md flex items-center justify-center p-3 sm:p-4">
       <div className="w-full max-w-md max-h-[85dvh] bg-slate-900 border-2 border-cyan-400/60 rounded-3xl shadow-2xl flex flex-col overflow-hidden">
         <div className="shrink-0 px-4 py-3.5 bg-slate-950/90 border-b border-slate-800 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
@@ -2706,6 +2714,14 @@ const AdminStudentFullEditorModal = ({
     highestLevel: String(student.highestLevel || initialProg.level),
     highestStage: String(student.highestStage || initialProg.currentStage.stageNumber),
     evolutionBranch: EVOLUTION_BRANCHES[student.evolutionBranch] ? student.evolutionBranch : '',
+    evolutionRollSeed: String(student.evolutionRollSeed || ''),
+    customStreakGoalMinutes: String(student.customStreakGoalMinutes || ''),
+    careMissCount: String(student.careMissCount || 0),
+    equippedStageNumber: student.equippedStageNumber != null ? String(student.equippedStageNumber) : '',
+    isStudying: Boolean(student.isStudying),
+    lastLoginBonusDate: student.lastLoginBonusDate || '',
+    loginBonusCycleDay: String(student.loginBonusCycleDay || 0),
+    lastStreakAchievedDate: student.lastStreakAchievedDate || '',
     lastStudyDate: student.lastStudyDate || '',
     poopCleanedDate: student.poopCleanedDate || '',
     revivedDate: student.revivedDate || ''
@@ -2886,6 +2902,12 @@ const AdminStudentFullEditorModal = ({
     else delete nextDailyMap[todayKey];
 
     const validEquippedSecret = unlockedSecretsDraft.includes(equippedSecretDraft) ? equippedSecretDraft : '';
+    const parsedEquippedStage =
+      !validEquippedSecret && form.equippedStageNumber !== ''
+        ? Math.max(1, Math.min(newHighestSt, parseInt(form.equippedStageNumber, 10) || 1))
+        : null;
+    const parsedCustomGoal = parseInt(form.customStreakGoalMinutes, 10);
+    const normalizedCustomGoal = parsedCustomGoal > 0 ? normalizeGoalHoursMinutes(parsedCustomGoal, 120) : 0;
     const resolvedLastStudyDate = newTodayMins > 0 ? todayKey : form.lastStudyDate.trim();
     const resolvedRevivedDate = newTodayMins > 0 ? todayKey : form.revivedDate.trim();
     const resolvedPoopCleanedDate = newTodayMins > 0 ? todayKey : form.poopCleanedDate.trim();
@@ -2926,17 +2948,24 @@ const AdminStudentFullEditorModal = ({
       lastStudyDate: resolvedLastStudyDate,
       poopCleanedDate: resolvedPoopCleanedDate,
       revivedDate: resolvedRevivedDate,
-      lastStreakAchievedDate: newStreak > 0 ? todayKey : '',
+      lastStreakAchievedDate: form.lastStreakAchievedDate.trim() || (newStreak > 0 ? todayKey : ''),
       streakDays: newStreak,
       longestStreakDays: newLongest,
+      customStreakGoalMinutes: normalizedCustomGoal,
+      careMissCount: Math.max(0, parseInt(form.careMissCount, 10) || 0),
       level: derivedProg.level,
       highestLevel: newHighestLv,
       stageNumber: derivedProg.currentStage.stageNumber,
       highestStage: newHighestSt,
       evolutionBranch: EVOLUTION_BRANCHES[form.evolutionBranch] ? form.evolutionBranch : '',
+      evolutionRollSeed: String(student.evolutionRollSeed || ''),
+      isStudying: Boolean(form.isStudying),
+      showOnlineStatus: true,
+      lastLoginBonusDate: String(student.lastLoginBonusDate || ''),
+      loginBonusCycleDay: Math.max(0, Math.min(3, Number(student.loginBonusCycleDay) || 0)),
       unlockedSecretIds: unlockedSecretsDraft,
       equippedSecretId: validEquippedSecret,
-      equippedStageNumber: validEquippedSecret ? null : student.equippedStageNumber ?? null,
+      equippedStageNumber: parsedEquippedStage,
       studyLogs: studyLogsDraft,
       dailyMinutesMap: nextDailyMap
     });
@@ -3032,7 +3061,7 @@ const AdminStudentFullEditorModal = ({
                   <div>
                     <label className="block text-[10px] font-bold text-slate-400 mb-1">出席番号</label>
                     <select
-                      value={String(form.studentNumber || '1')}
+                      value={form.studentNumber}
                       onChange={(e) => setForm({ ...form, studentNumber: e.target.value })}
                       className="w-full px-2 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold"
                       required
@@ -3040,9 +3069,408 @@ const AdminStudentFullEditorModal = ({
                       {[...Array(45)].map((_, i) => (
                         <option key={i + 1} value={String(i + 1)}>{i + 1}番</option>
                       ))}
-                      {form.studentNumber && !Number.isNaN(Number(form.studentNumber)) && (Number(form.studentNumber) < 1 || Number(form.studentNumber) > 45) && (
-                        <option value={String(form.studentNumber)}>{form.studentNumber}番</option>
-                      )}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-400 mb-1">本名（氏名）</label>
+                    <input
+                      type="text"
+                      value={form.fullName}
+                      onChange={(e) => setForm({ ...form, fullName: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-lime-300 mb-1">ぶつみん名</label>
+                    <input
+                      type="text"
+                      value={form.nickname}
+                      onChange={(e) => setForm({ ...form, nickname: e.target.value })}
+                      maxLength={16}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-blue-500/40 text-white font-bold"
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="bg-slate-950/90 border border-slate-800 rounded-2xl p-3 space-y-1.5">
+                  <label className="block text-[10px] font-bold text-cyan-300">引き継ぎコード（編集・再発行可）</label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={form.transferCode}
+                      onChange={(e) => setForm({ ...form, transferCode: normalizeTransferCode(e.target.value) })}
+                      maxLength={14}
+                      className="flex-1 px-3 py-1.5 rounded-xl bg-slate-900 border border-cyan-500/35 text-lime-300 font-mono text-xs font-black tracking-wider uppercase"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleReissueTransferCode}
+                      className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-extrabold text-cyan-200 flex items-center gap-1 shrink-0"
+                    >
+                      <RefreshCw className="w-3 h-3" />
+                      <span>再発行</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[10px] font-bold text-cyan-300 mb-1">志望校</label>
+                    <input
+                      type="text"
+                      value={form.targetSchool}
+                      onChange={(e) => setForm({ ...form, targetSchool: e.target.value })}
+                      maxLength={100}
+                      placeholder="例：〇〇大学 工学部"
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-cyan-500/30 text-white font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-amber-300 mb-1">今月の目標</label>
+                    <input
+                      type="text"
+                      value={form.monthlyGoal}
+                      onChange={(e) => setForm({ ...form, monthlyGoal: e.target.value })}
+                      maxLength={160}
+                      placeholder="例：毎日2時間自習"
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-amber-500/30 text-white font-bold"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5 bg-slate-950/80 border border-slate-800 rounded-2xl p-3">
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-300 mb-1">平日平均自習（分）</label>
+                    <input
+                      type="number"
+                      min="0"
+                      max="1440"
+                      value={form.baselineWeekdayMinutes}
+                      onChange={(e) => setForm({ ...form, baselineWeekdayMinutes: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-white font-black text-center"
+                    />
+                    <span className="block text-[9px] text-slate-500 mt-0.5 text-center">
+                      {formatMinutes(parseInt(form.baselineWeekdayMinutes, 10) || 0)}
+                    </span>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-300 mb-1">休日平均自習（分）</label>
+                    <input
+                      type="number"
+                      min="0"
+                      max="1440"
+                      value={form.baselineHolidayMinutes}
+                      onChange={(e) => setForm({ ...form, baselineHolidayMinutes: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-white font-black text-center"
+                    />
+                    <span className="block text-[9px] text-slate-500 mt-0.5 text-center">
+                      {formatMinutes(parseInt(form.baselineHolidayMinutes, 10) || 0)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {sectionTab === 'growth' && (
+              <div className="space-y-3">
+                <div className="bg-slate-950/90 border border-purple-500/40 rounded-2xl p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-extrabold text-purple-300 flex items-center gap-1">
+                      <HeartHandshake className="w-3.5 h-3.5" />
+                      <span>体調・放置状態のテスト切替</span>
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-[10px] font-black text-amber-300">
+                      {previewCare.condition === 'ghost'
+                        ? conditionOverrides.ghostName
+                        : previewCare.condition === 'sick'
+                        ? conditionOverrides.sickName
+                        : '元気'}
+                      {previewCare.hasPoop ? ' ＋ うんちあり' : ''}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-4 gap-1.5 text-[10px] font-extrabold">
+                    <button
+                      type="button"
+                      onClick={() => handleSimulateConditionPreset('healthy')}
+                      className="py-1.5 px-1 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200"
+                    >
+                      元気にする
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSimulateConditionPreset('poop')}
+                      className="py-1.5 px-1 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200"
+                    >
+                      2日(うんち)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSimulateConditionPreset('sick')}
+                      className="py-1.5 px-1 rounded-xl bg-blue-500/20 hover:bg-blue-500/30 border border-blue-400/40 text-blue-200"
+                    >
+                      4日(風邪+💩)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSimulateConditionPreset('ghost')}
+                      className="py-1.5 px-1 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 border border-purple-400/40 text-purple-200"
+                    >
+                      6日(おばけ+💩)
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 bg-slate-950/90 border border-slate-800 rounded-2xl px-3 py-2">
+                  <div className="text-[10px] text-slate-300">
+                    総合成長pt連動: <strong className="text-lime-400">Lv.{previewProg.level}</strong> /{' '}
+                    <strong className="text-cyan-300">
+                      第{previewProg.currentStage.stageNumber}形態（{previewProg.currentStage.name}）
+                    </strong>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleResetStatsToZero}
+                    className="px-2 py-1 rounded-lg bg-rose-950/70 border border-rose-500/40 text-rose-300 text-[10px] font-bold shrink-0"
+                  >
+                    数値0リセット
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div>
+                    <label className="block text-[10px] font-bold text-lime-300 mb-1">総合成長pt</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={form.totalPoints}
+                      onChange={(e) => setForm({ ...form, totalPoints: e.target.value })}
+                      className="w-full px-2 py-1.5 rounded-xl bg-slate-950 border border-lime-400/50 text-lime-300 font-black text-center"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-cyan-300 mb-1">週間pt</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={form.weeklyPoints}
+                      onChange={(e) => setForm({ ...form, weeklyPoints: e.target.value })}
+                      className="w-full px-2 py-1.5 rounded-xl bg-slate-950 border border-cyan-500/40 text-cyan-200 font-bold text-center"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-blue-300 mb-1">月間pt</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={form.monthlyPoints}
+                      onChange={(e) => setForm({ ...form, monthlyPoints: e.target.value })}
+                      className="w-full px-2 py-1.5 rounded-xl bg-slate-950 border border-blue-500/40 text-blue-200 font-bold text-center"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-indigo-300 mb-1">年度pt</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={form.fiscalYearPoints}
+                      onChange={(e) => setForm({ ...form, fiscalYearPoints: e.target.value })}
+                      className="w-full px-2 py-1.5 rounded-xl bg-slate-950 border border-indigo-500/40 text-indigo-200 font-bold text-center"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div>
+                    <label className="block text-[10px] font-bold text-white mb-1">累計自習(分)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={form.totalMinutes}
+                      onChange={(e) => setForm({ ...form, totalMinutes: e.target.value })}
+                      className="w-full px-2 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold text-center"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-cyan-300 mb-1">今日の自習(分)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={form.todayMinutes}
+                      onChange={(e) => setForm({ ...form, todayMinutes: e.target.value })}
+                      className="w-full px-2 py-1.5 rounded-xl bg-slate-950 border border-cyan-500/40 text-cyan-200 font-bold text-center"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-orange-300 mb-1">連続日数</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={form.streakDays}
+                      onChange={(e) => setForm({ ...form, streakDays: e.target.value })}
+                      className="w-full px-2 py-1.5 rounded-xl bg-slate-950 border border-orange-400/40 text-orange-300 font-bold text-center"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-amber-200 mb-1">最長連続(日)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={form.longestStreakDays}
+                      onChange={(e) => setForm({ ...form, longestStreakDays: e.target.value })}
+                      className="w-full px-2 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-amber-200 font-bold text-center"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div>
+                    <label className="block text-[10px] font-bold text-amber-300 mb-1">所持コイン</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={form.coins}
+                      onChange={(e) => setForm({ ...form, coins: e.target.value })}
+                      className="w-full px-2 py-1.5 rounded-xl bg-slate-950 border border-amber-400/40 text-amber-300 font-black text-center"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-amber-200 mb-1">累計獲得コイン</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={form.totalCoinsEarned}
+                      onChange={(e) => setForm({ ...form, totalCoinsEarned: e.target.value })}
+                      className="w-full px-2 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-amber-200 font-bold text-center"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-pink-300 mb-1">ごはん回数</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={form.feedCount}
+                      onChange={(e) => setForm({ ...form, feedCount: e.target.value })}
+                      className="w-full px-2 py-1.5 rounded-xl bg-slate-950 border border-pink-400/40 text-pink-200 font-bold text-center"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-emerald-300 mb-1">まんぷく度(0-100)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      value={form.fullness}
+                      onChange={(e) => setForm({ ...form, fullness: e.target.value })}
+                      className="w-full px-2 py-1.5 rounded-xl bg-slate-950 border border-emerald-400/40 text-emerald-200 font-bold text-center"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  <div>
+                    <label className="block text-[10px] font-bold text-cyan-300 mb-1">個別継続目標(分)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      max="720"
+                      placeholder="0=全体基準"
+                      value={form.customStreakGoalMinutes}
+                      onChange={(e) => setForm({ ...form, customStreakGoalMinutes: e.target.value })}
+                      className="w-full px-2 py-1.5 rounded-xl bg-slate-950 border border-cyan-500/35 text-cyan-200 font-bold text-center"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-rose-300 mb-1">お世話ミス回数</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={form.careMissCount}
+                      onChange={(e) => setForm({ ...form, careMissCount: e.target.value })}
+                      className="w-full px-2 py-1.5 rounded-xl bg-slate-950 border border-rose-500/35 text-rose-200 font-bold text-center"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-purple-300 mb-1">着せ替え形態(1-30)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      max={MAX_EVOLUTION_STAGES}
+                      placeholder="空=最新"
+                      value={form.equippedStageNumber}
+                      onChange={(e) => setForm({ ...form, equippedStageNumber: e.target.value })}
+                      className="w-full px-2 py-1.5 rounded-xl bg-slate-950 border border-purple-500/35 text-purple-200 font-bold text-center"
+                    />
+                  </div>
+                </div>
+
+                <div className="bg-slate-950/90 border border-slate-800 rounded-2xl p-3 space-y-2">
+                  <label className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-[11px] font-bold text-emerald-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(form.isStudying)}
+                      onChange={(e) => setForm({ ...form, isStudying: e.target.checked })}
+                      className="rounded"
+                    />
+                    <span>勉強中フラグ（isStudying）</span>
+                  </label>
+                </div>
+
+                <div className="bg-slate-950/90 border border-slate-800 rounded-2xl p-3 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-extrabold text-purple-300">最高到達レベル・最高到達形態</span>
+                    <button
+                      type="button"
+                      onClick={handleSyncHighestFromPoints}
+                      className="px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-cyan-300"
+                    >
+                      現在ptから同期
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-400 mb-1">最高到達Lv (1〜100)</label>
+                      <input
+                        type="number"
+                        min="1"
+                        max={MAX_LEVEL}
+                        value={form.highestLevel}
+                        onChange={(e) => setForm({ ...form, highestLevel: e.target.value })}
+                        className="w-full px-2.5 py-1.5 rounded-xl bg-slate-900 border border-purple-400/40 text-purple-200 font-black text-center"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-400 mb-1">最高到達形態 (1〜30)</label>
+                      <input
+                        type="number"
+                        min="1"
+                        max={MAX_EVOLUTION_STAGES}
+                        value={form.highestStage}
+                        onChange={(e) => setForm({ ...form, highestStage: e.target.value })}
+                        className="w-full px-2.5 py-1.5 rounded-xl bg-slate-900 border border-purple-400/40 text-purple-200 font-black text-center"
+                      />
+                    </div>
+                  </div>
+                  <div className="pt-2 border-t border-slate-800/80">
+                    <label className="block text-[10px] font-bold text-amber-300 mb-1">
+                      進化分岐ルート（第13〜16形態 / 管理者のみ確認・変更可）
+                    </label>
+                    <select
+                      value={form.evolutionBranch}
+                      onChange={(e) => setForm({ ...form, evolutionBranch: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded-xl bg-slate-900 border border-amber-400/40 text-amber-200 text-xs font-bold"
+                    >
+                      <option value="">自動判定（学習スタイルに合わせる）</option>
+                      {Object.values(EVOLUTION_BRANCHES).map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.label}（{b.shortLabel}）
+                        </option>
+                      ))}
                     </select>
                   </div>
                 </div>
@@ -3229,6 +3657,7 @@ function ButsuminStudyMain() {
   const [cloudSyncStatus, setCloudSyncStatus] = useState('connecting');
   const [isLinkingRemote, setIsLinkingRemote] = useState(false);
   const [authUid, setAuthUid] = useState(null);
+  const [showBootFallbackRegister, setShowBootFallbackRegister] = useState(false);
 
   useEffect(() => {
     if (!firebaseAuth || !firebaseDb) {
@@ -3318,6 +3747,7 @@ function ButsuminStudyMain() {
           writeStudentsToLocal(nextList);
           return nextList;
         });
+        setCloudSyncStatus('synced');
       },
       (err) => {
         console.error('Firestore leaderboard listener error:', err?.code || err?.message || err);
@@ -3359,6 +3789,18 @@ function ButsuminStudyMain() {
       if (unsubActiveStudent) unsubActiveStudent();
     };
   }, [authUid, activeStudentId]);
+
+  useEffect(() => {
+    if (!activeStudentId) {
+      setShowBootFallbackRegister(false);
+      return;
+    }
+    setShowBootFallbackRegister(false);
+    const timer = setTimeout(() => {
+      setShowBootFallbackRegister(true);
+    }, 8000);
+    return () => clearTimeout(timer);
+  }, [activeStudentId]);
 
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => {
@@ -5136,7 +5578,7 @@ function ButsuminStudyMain() {
       nickname: editNickname.trim(),
       targetSchool: editTargetSchool.trim(),
       monthlyGoal: editMonthlyGoal.trim(),
-      showOnlineStatus: editShowOnlineStatus
+      showOnlineStatus: true
     });
     setShowProfileModal(false);
     showToast('プロフィールを更新しました', 'success');
@@ -6313,6 +6755,34 @@ function ButsuminStudyMain() {
   }
 
   if (!meRecord) {
+    if (activeStudentId && cloudSyncStatus === 'connecting' && !showBootFallbackRegister) {
+      return (
+        <div className="min-h-dvh w-full bg-slate-950 text-slate-100 flex flex-col items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-slate-900 border border-cyan-500/35 rounded-3xl p-6 shadow-2xl text-center space-y-4">
+            <div className="w-12 h-12 rounded-2xl bg-cyan-500/15 border border-cyan-400/40 text-cyan-300 flex items-center justify-center mx-auto">
+              <RefreshCw className="w-6 h-6 animate-spin" />
+            </div>
+            <div className="space-y-1.5">
+              <h1 className="text-lg font-black text-white">読み込み中…</h1>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                アカウントと学習データを同期しています。
+              </p>
+            </div>
+            <div className="bg-slate-950/85 border border-slate-800 rounded-2xl p-3 text-[11px] text-amber-200 font-bold leading-relaxed">
+              ＊もしこのまま進まない場合は、登録はせず一度アプリを切って開き直してください。
+            </div>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="w-full py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-extrabold text-cyan-200 transition"
+            >
+              もう一度読み込む
+            </button>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className="min-h-dvh w-full bg-slate-950 text-slate-100 flex flex-col justify-center p-2 sm:p-4 selection:bg-lime-400 selection:text-slate-950">
         <div className="w-full max-w-xl mx-auto bg-slate-900 border border-blue-500/30 rounded-2xl p-4 sm:p-5 shadow-2xl space-y-3.5">
@@ -7182,18 +7652,22 @@ function ButsuminStudyMain() {
                   </div>
 
                   {/* 右側コントロール */}
-                  <div className="shrink-0 flex flex-col items-end gap-1 z-10">
+                  <div className="shrink-0 flex flex-col items-end gap-1 z-20">
                     <div className="px-3 py-1 rounded-2xl bg-slate-950/90 border border-amber-400/45 text-right shadow">
                       <div className="flex items-center justify-end gap-1">
                         <Coins className="w-3.5 h-3.5 text-amber-400" />
                         <span className="text-[10px] text-amber-300 font-bold">所持コイン</span>
                         <button
                           type="button"
-                          onClick={() => setShowEconomyRulesModal(true)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setShowEconomyRulesModal(true);
+                          }}
+                          aria-label="コインとポイントの仕組みを見る"
                           title="コインとポイントの仕組みを見る"
-                          className="ml-0.5 w-4 h-4 rounded-full bg-cyan-500/25 hover:bg-cyan-500/40 border border-cyan-400/60 text-cyan-200 flex items-center justify-center transition"
+                          className="relative z-30 ml-0.5 w-5 h-5 rounded-full bg-cyan-500/25 hover:bg-cyan-500/40 border border-cyan-400/60 text-cyan-200 flex items-center justify-center transition cursor-pointer"
                         >
-                          <HelpCircle className="w-3 h-3" />
+                          <HelpCircle className="w-3.5 h-3.5 pointer-events-none" />
                         </button>
                       </div>
                       <p className="text-sm sm:text-base font-black text-amber-300 leading-tight">
@@ -7298,8 +7772,11 @@ function ButsuminStudyMain() {
 
                   <button
                     type="button"
-                    onClick={() => setShowEconomyRulesModal(true)}
-                    className="w-full px-3 py-1.5 rounded-xl bg-cyan-950/75 hover:bg-cyan-900/75 border border-cyan-400/50 flex items-center justify-between gap-2 text-left transition active:scale-[0.99]"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setShowEconomyRulesModal(true);
+                    }}
+                    className="relative z-20 w-full px-3 py-1.5 rounded-xl bg-cyan-950/75 hover:bg-cyan-900/75 border border-cyan-400/50 flex items-center justify-between gap-2 text-left transition active:scale-[0.99] cursor-pointer"
                   >
                     <span className="flex items-center gap-1.5 min-w-0">
                       <HelpCircle className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
@@ -8996,50 +9473,48 @@ function ButsuminStudyMain() {
                   {filteredAdminStudents.map((st) => {
                     const stProg = getProgressionByPoints(st.totalPoints || 0, resolvedStages);
                     const stCare = evaluateCareCondition(st, getDateKey(0));
+                    const regTs = getStudentRegisteredTimestamp(st);
                     return (
-                      <div key={st.id} className="p-4 flex items-start justify-between gap-3">
-                        <div className="min-w-0 flex-1">
+                      <div key={st.id} className="px-3 py-2 flex items-center justify-between gap-2">
+                        <div className="min-w-0 flex-1 space-y-0.5">
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="px-2 py-0.5 rounded-md bg-blue-500/20 border border-blue-400/30 text-blue-300 text-xs font-extrabold">
+                            <span className="px-1.5 py-0.5 rounded bg-blue-500/20 border border-blue-400/30 text-blue-300 text-[11px] font-extrabold shrink-0">
                               {st.grade} {st.classNum} {st.studentNumber}番
                             </span>
-                            <span className="text-sm font-black text-white">{st.fullName}</span>
+                            <span className="text-xs font-black text-white truncate">{st.fullName}</span>
                             {st.transferCode && (
-                              <span className="px-1.5 py-0.5 rounded bg-slate-800 text-lime-300 font-mono text-[10px] font-bold">
+                              <span className="px-1.5 py-0.5 rounded bg-slate-800 text-lime-300 font-mono text-[10px] font-bold shrink-0">
                                 {st.transferCode}
                               </span>
                             )}
                             {stCare.condition === 'ghost' && (
-                              <span className="px-1.5 py-0.5 rounded bg-purple-500/25 text-purple-200 text-[10px] font-black">
+                              <span className="px-1.5 py-0.5 rounded bg-purple-500/25 text-purple-200 text-[10px] font-black shrink-0">
                                 おばけ
                               </span>
                             )}
                             {stCare.condition === 'sick' && (
-                              <span className="px-1.5 py-0.5 rounded bg-blue-500/25 text-blue-200 text-[10px] font-black">
+                              <span className="px-1.5 py-0.5 rounded bg-blue-500/25 text-blue-200 text-[10px] font-black shrink-0">
                                 風邪
                               </span>
                             )}
                             {stCare.hasPoop && (
-                              <span className="px-1.5 py-0.5 rounded bg-amber-500/25 text-amber-200 text-[10px] font-black">
+                              <span className="px-1.5 py-0.5 rounded bg-amber-500/25 text-amber-200 text-[10px] font-black shrink-0">
                                 うんち
                               </span>
                             )}
                           </div>
-                          <p className="text-xs text-slate-400 mt-1">
-                            ぶつみん名: <strong className="text-slate-200">{st.nickname}</strong> • Lv.{stProg.level} / 総合{' '}
-                            {formatPoints(st.totalPoints || 0)}pt
-                            {getStudentRegisteredTimestamp(st) > 0
-                              ? ` • 登録: ${formatDateTimeJp(getStudentRegisteredTimestamp(st))}`
-                              : ''}
+                          <p className="text-[11px] text-slate-400 truncate">
+                            {st.nickname} • Lv.{stProg.level} • {formatPoints(st.totalPoints || 0)}pt
+                            {regTs > 0 ? ` • 登録 ${formatDateTimeJp(regTs)}` : ''}
                           </p>
                         </div>
 
-                        <div className="flex items-center gap-1.5 shrink-0">
+                        <div className="flex items-center gap-1 shrink-0">
                           <select
                             aria-label={`${st.nickname}の進化ルート変更`}
                             value={st.evolutionBranch || ''}
                             onChange={(e) => handleAdminChangeStudentBranch(st, e.target.value)}
-                            className="px-2 py-2 rounded-xl bg-slate-950 border border-amber-400/40 text-amber-200 text-[10px] font-black cursor-pointer focus:outline-none"
+                            className="px-1.5 py-1.5 rounded-xl bg-slate-950 border border-amber-400/40 text-amber-200 text-[10px] font-black cursor-pointer focus:outline-none"
                           >
                             <option value="">自動判定</option>
                             {Object.values(EVOLUTION_BRANCHES).map((b) => (
@@ -9050,14 +9525,15 @@ function ButsuminStudyMain() {
                           </select>
                           <button
                             onClick={() => setAdminEditModalStudent(st)}
-                            className="px-2.5 py-2 rounded-xl bg-blue-600/20 border border-blue-500/40 text-blue-300 text-xs font-extrabold flex items-center gap-1"
+                            className="px-2 py-1.5 rounded-xl bg-blue-600/20 border border-blue-500/40 text-blue-300 text-[11px] font-extrabold flex items-center gap-1"
                           >
-                            <Edit3 className="w-3.5 h-3.5" />
-                            <span>全項目編集</span>
+                            <Edit3 className="w-3 h-3" />
+                            <span>編集</span>
                           </button>
                           <button
                             onClick={() => handleAdminDeleteStudent(st)}
-                            className="p-2 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300"
+                            className="p-1.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300"
+                            title="削除"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -9469,15 +9945,7 @@ function ButsuminStudyMain() {
                   activeBranchKey !== 'default'
                     ? BRANCH_STAGE_PRESETS[activeBranchKey]?.[stage.stageNumber] || {}
                     : {};
-                const defaultBranchImageUrl =
-                  activeBranchKey === 'default' || activeBranchKey === 'standard'
-                    ? `./images/stage_${String(stage.stageNumber).padStart(2, '0')}.png`
-                    : `./images/stage_${String(stage.stageNumber).padStart(2, '0')}_${activeBranchKey}.png`;
-                const displayImg =
-                  bOv.imageUrl ||
-                  bOv.customImageUrl ||
-                  (activeBranchKey === 'default' ? stage.customImageUrl : '') ||
-                  defaultBranchImageUrl;
+                const displayImg = bOv.imageUrl || bOv.customImageUrl || stage.customImageUrl || null;
                 const displayName =
                   bOv.name !== undefined
                     ? bOv.name
@@ -9907,6 +10375,15 @@ function ButsuminStudyMain() {
       {/* ==========================================
           各種モーダルウィンドウ
          ========================================== */}
+
+      {showEconomyRulesModal && (
+        <EconomyRulesModal
+          isOpen={showEconomyRulesModal}
+          onClose={() => setShowEconomyRulesModal(false)}
+          economyConfig={appConfig.economy}
+          activeBonusMultiplier={activeBonusState.multiplier}
+        />
+      )}
 
       {secretUnlockCeremony && (
         <SecretUnlockCeremonyModal
@@ -10370,128 +10847,79 @@ function ButsuminStudyMain() {
         </div>
       )}
 
-      {confirmAction && (
-        <div className="fixed inset-0 z-[60] bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-slate-900 border-2 border-rose-500/70 rounded-3xl p-5 shadow-2xl space-y-4">
-            <div className="flex items-start gap-2.5">
-              <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
-              <div className="min-w-0 space-y-1">
-                <h3 className="text-sm font-black text-rose-200">{confirmAction.title}</h3>
-                <p className="text-xs text-slate-200 leading-relaxed">{confirmAction.message}</p>
-              </div>
-            </div>
-            <div className="flex gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setConfirmAction(null)}
-                className="flex-1 py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold"
-              >
-                キャンセル
-              </button>
-              <button
-                type="button"
-                onClick={() => confirmAction.onConfirm && confirmAction.onConfirm()}
-                className="flex-1 py-2.5 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black shadow-lg"
-              >
-                実行する
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* コイン・ポイント・お世話の仕組み */}
-      <EconomyRulesModal
-        isOpen={showEconomyRulesModal}
-        onClose={() => setShowEconomyRulesModal(false)}
-        economyConfig={appConfig.economy}
-        activeBonusMultiplier={activeBonusState.isActive ? activeBonusState.multiplier : 1}
-      />
-
       {/* ごはんショップモーダル */}
       {showCareShopModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/88 backdrop-blur-md flex items-center justify-center p-3 sm:p-4">
-          <div className="w-full max-w-md max-h-[88dvh] bg-slate-900 border-2 border-amber-400/60 rounded-3xl shadow-2xl flex flex-col overflow-hidden">
+        <div className="fixed inset-0 z-50 bg-slate-950/88 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+          <div className="w-full max-w-md max-h-[85dvh] bg-slate-900 border-2 border-amber-400/60 rounded-3xl shadow-2xl flex flex-col overflow-hidden">
             <div className="shrink-0 px-4 py-3.5 bg-slate-950/90 border-b border-slate-800 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="w-8 h-8 rounded-xl bg-amber-400/20 border border-amber-400/40 text-amber-300 flex items-center justify-center shrink-0">
-                  <Utensils className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <h3 className="text-sm sm:text-base font-black text-white truncate">ごはんショップ</h3>
-                  <p className="text-[10px] text-amber-300 font-bold truncate">
-                    所持コイン：{currentCoins}枚（おやつをあげて成長pt獲得！）
+              <div className="flex items-center gap-2">
+                <Utensils className="w-5 h-5 text-amber-400" />
+                <div>
+                  <h3 className="text-sm sm:text-base font-black text-white">ごはんショップ</h3>
+                  <p className="text-[10px] text-amber-300 font-bold">
+                    所持コイン：{currentCoins} 枚
                   </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setShowCareShopModal(false)}
-                className="p-1.5 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white shrink-0"
+                className="p-1.5 rounded-full bg-slate-800 text-slate-300 hover:text-white"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 space-y-2.5">
-              {appConfig.shopFoods.map((food) => {
-                const canAfford = currentCoins >= food.costCoins;
+
+            <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-2.5">
+              {(appConfig.shopFoods || []).map((food) => {
+                const canAfford = currentCoins >= (Number(food.costCoins) || 0);
                 return (
                   <div
                     key={food.id}
-                    className={`rounded-2xl p-3 border flex items-center gap-3 ${
-                      canAfford ? 'bg-slate-950/90 border-amber-400/35' : 'bg-slate-950/50 border-slate-800 opacity-70'
-                    }`}
+                    className="p-3 rounded-2xl bg-slate-950/85 border border-slate-800 flex items-center justify-between gap-3"
                   >
-                    <FoodItemArt food={food} size={52} />
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-xs font-black text-white">{food.name}</span>
-                        {food.bonusBadge && (
-                          <span className="px-1.5 py-0.5 rounded bg-lime-400/20 border border-lime-400/40 text-lime-300 text-[9px] font-black">
-                            {food.bonusBadge}
-                          </span>
-                        )}
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <FoodItemArt food={food} size={48} />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-xs font-black text-white truncate">{food.name}</span>
+                          {food.bonusBadge && (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-400/20 border border-amber-400/40 text-amber-200 text-[9px] font-black">
+                              {food.bonusBadge}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[10px] text-slate-400 line-clamp-2 mt-0.5">{food.desc}</p>
+                        <div className="flex items-center gap-2 mt-1 text-[10px] font-extrabold">
+                          <span className="text-amber-300">{food.costCoins} コイン</span>
+                          <span className="text-lime-400">+{food.growthPts} 成長pt</span>
+                        </div>
                       </div>
-                      <p className="text-[10px] text-slate-400 mt-0.5 leading-snug">{food.desc}</p>
-                      <p className="text-[11px] font-extrabold text-lime-400 mt-1">+{food.growthPts} 成長pt</p>
                     </div>
                     <button
                       type="button"
-                      onClick={() => handleBuyAndFeedFood(food)}
                       disabled={!canAfford}
-                      className={`px-3 py-2 rounded-xl text-xs font-black shrink-0 flex flex-col items-center transition ${
+                      onClick={() => handleBuyAndFeedFood(food)}
+                      className={`px-3 py-2 rounded-xl text-xs font-black shrink-0 transition ${
                         canAfford
-                          ? 'bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 shadow hover:brightness-105 active:scale-95'
+                          ? 'bg-gradient-to-r from-amber-400 to-lime-400 text-slate-950 hover:brightness-105 active:scale-95'
                           : 'bg-slate-800 text-slate-500 cursor-not-allowed'
                       }`}
                     >
-                      <span className="flex items-center gap-0.5">
-                        <Coins className="w-3 h-3" />
-                        <span>{food.costCoins}枚</span>
-                      </span>
-                      <span className="text-[9px]">{canAfford ? 'あげる' : '不足'}</span>
+                      あげる
                     </button>
                   </div>
                 );
               })}
             </div>
-            <div className="shrink-0 px-4 py-3 bg-slate-950/90 border-t border-slate-800">
-              <button
-                type="button"
-                onClick={() => setShowCareShopModal(false)}
-                className="w-full py-2.5 rounded-2xl bg-slate-800 text-slate-200 font-bold text-xs"
-              >
-                閉じる
-              </button>
-            </div>
           </div>
         </div>
       )}
 
-      {/* もぐもぐ食事演出モーダル */}
+      {/* 食事演出モーダル */}
       {feedingCelebration && (
-        <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="w-full max-w-sm">
+        <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+          <div className="w-full max-w-md my-auto">
             <FeedingCeremonyModal
               celebration={feedingCelebration}
               onComplete={() => {
@@ -10506,14 +10934,14 @@ function ButsuminStudyMain() {
         </div>
       )}
 
-      {/* マイプロフィール編集モーダル */}
+      {/* プロフィール編集モーダル */}
       {showProfileModal && (
         <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-sm max-h-[90dvh] bg-slate-900 border-2 border-blue-400/50 rounded-3xl p-5 shadow-2xl overflow-y-auto space-y-4">
+          <div className="w-full max-w-sm bg-slate-900 border-2 border-blue-400/50 rounded-3xl p-5 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
               <h3 className="text-base font-black text-white flex items-center gap-2">
-                <User className="w-5 h-5 text-lime-400" />
-                <span>プロフィール編集</span>
+                <User className="w-5 h-5 text-cyan-400" />
+                <span>プロフィール変更</span>
               </h3>
               <button
                 type="button"
@@ -10523,6 +10951,7 @@ function ButsuminStudyMain() {
                 <X className="w-4 h-4" />
               </button>
             </div>
+
             <form onSubmit={handleUpdateProfile} className="space-y-3 text-xs">
               <div className="grid grid-cols-3 gap-2">
                 <div>
@@ -10550,24 +10979,22 @@ function ButsuminStudyMain() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold text-slate-400 mb-1">出席番号</label>
+                  <label className="block text-[10px] font-bold text-slate-400 mb-1">番号</label>
                   <select
-                    value={String(editNumber || '1')}
+                    value={editNumber}
                     onChange={(e) => setEditNumber(e.target.value)}
-                    className="w-full px-2 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold"
+                    className="w-full px-2 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold text-center"
                     required
                   >
                     {[...Array(45)].map((_, i) => (
                       <option key={i + 1} value={String(i + 1)}>{i + 1}番</option>
                     ))}
-                    {editNumber && !Number.isNaN(Number(editNumber)) && (Number(editNumber) < 1 || Number(editNumber) > 45) && (
-                      <option value={String(editNumber)}>{editNumber}番</option>
-                    )}
                   </select>
                 </div>
               </div>
+
               <div>
-                <label className="block text-[10px] font-bold text-slate-400 mb-1">自分の名前（本名）</label>
+                <label className="block text-[10px] font-bold text-slate-400 mb-1">本名</label>
                 <input
                   type="text"
                   value={editFullName}
@@ -10576,17 +11003,19 @@ function ButsuminStudyMain() {
                   required
                 />
               </div>
+
               <div>
-                <label className="block text-[10px] font-bold text-lime-300 mb-1">ぶつみんの名前（公開）</label>
+                <label className="block text-[10px] font-bold text-lime-300 mb-1">ぶつみんの名前</label>
                 <input
                   type="text"
                   value={editNickname}
                   onChange={(e) => setEditNickname(e.target.value)}
                   maxLength={16}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-blue-400/40 text-white font-bold"
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-blue-500/40 text-white font-bold"
                   required
                 />
               </div>
+
               <div>
                 <label className="block text-[10px] font-bold text-cyan-300 mb-1">志望校</label>
                 <input
@@ -10597,6 +11026,7 @@ function ButsuminStudyMain() {
                   className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-cyan-500/30 text-white font-bold"
                 />
               </div>
+
               <div>
                 <label className="block text-[10px] font-bold text-amber-300 mb-1">今月の目標</label>
                 <input
@@ -10607,26 +11037,18 @@ function ButsuminStudyMain() {
                   className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-amber-500/30 text-white font-bold"
                 />
               </div>
-              <label className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-950 border border-slate-800 cursor-pointer">
-                <span className="text-[11px] font-bold text-slate-300">ランキングに勉強中の緑の点を表示</span>
-                <input
-                  type="checkbox"
-                  checked={editShowOnlineStatus}
-                  onChange={(e) => setEditShowOnlineStatus(e.target.checked)}
-                  className="w-4 h-4 accent-lime-400"
-                />
-              </label>
+
               <div className="flex gap-2 pt-1">
                 <button
                   type="button"
                   onClick={() => setShowProfileModal(false)}
-                  className="flex-1 py-2.5 rounded-2xl bg-slate-800 text-slate-300 font-bold"
+                  className="flex-1 py-3 rounded-2xl bg-slate-800 text-slate-300 font-bold"
                 >
                   キャンセル
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-2.5 rounded-2xl bg-gradient-to-r from-lime-400 to-emerald-500 text-slate-950 font-black shadow"
+                  className="flex-1 py-3 rounded-2xl bg-gradient-to-r from-blue-500 to-lime-400 text-slate-950 font-black shadow-lg"
                 >
                   保存する
                 </button>
@@ -10636,14 +11058,14 @@ function ButsuminStudyMain() {
         </div>
       )}
 
-      {/* 連続達成目標時間の変更モーダル */}
-      {showStreakGoalModal && (
+      {/* 連続達成目標変更モーダル */}
+      {showStreakGoalModal && meRecord && (
         <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-slate-900 border-2 border-orange-400/50 rounded-3xl p-5 shadow-2xl space-y-4">
+          <div className="w-full max-w-sm bg-slate-900 border-2 border-orange-400/60 rounded-3xl p-5 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
               <h3 className="text-base font-black text-white flex items-center gap-2">
                 <Flame className="w-5 h-5 text-orange-400" />
-                <span>1日の連続達成目標を変更</span>
+                <span>連続達成の目標時間</span>
               </h3>
               <button
                 type="button"
@@ -10653,42 +11075,44 @@ function ButsuminStudyMain() {
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <p className="text-[11px] text-slate-300 leading-relaxed">
-              1時間〜12時間の間で設定できます。目標時間が長いほど（5時間まで）、達成時のボーナスコインが増えます！
-            </p>
-            <div className="grid grid-cols-4 gap-1.5">
-              {[60, 120, 180, 240, 300, 360, 480, 600].map((mins) => (
-                <button
-                  key={mins}
-                  type="button"
-                  onClick={() => setStreakGoalInput(String(mins))}
-                  className={`py-2 rounded-xl text-xs font-extrabold border transition ${
-                    Number(streakGoalInput) === mins
-                      ? 'bg-orange-400 text-slate-950 border-orange-300 shadow'
-                      : 'bg-slate-950 text-slate-300 border-slate-800'
-                  }`}
-                >
-                  {mins / 60}時間
-                </button>
-              ))}
+
+            <div className="grid grid-cols-3 gap-2">
+              {[60, 120, 180, 240, 300, 360].map((mins) => {
+                const selected = parseInt(streakGoalInput, 10) === mins;
+                return (
+                  <button
+                    key={mins}
+                    type="button"
+                    onClick={() => setStreakGoalInput(String(mins))}
+                    className={`py-2.5 rounded-xl text-xs font-black border transition ${
+                      selected
+                        ? 'bg-orange-400 text-slate-950 border-orange-300'
+                        : 'bg-slate-950 text-slate-200 border-slate-800 hover:border-orange-400/50'
+                    }`}
+                  >
+                    {mins / 60}時間
+                  </button>
+                );
+              })}
             </div>
+
             <div className="flex gap-2">
               <button
                 type="button"
                 onClick={() => setShowStreakGoalModal(false)}
-                className="flex-1 py-2.5 rounded-2xl bg-slate-800 text-slate-300 text-xs font-bold"
+                className="flex-1 py-3 rounded-2xl bg-slate-800 text-slate-300 text-xs font-bold"
               >
                 キャンセル
               </button>
               <button
                 type="button"
                 onClick={() => {
-                  const nextMins = normalizeGoalHoursMinutes(streakGoalInput, dailyStreakGoalMins);
-                  upsertStudent(meRecord.id, { customStreakGoalMinutes: nextMins });
+                  const normalized = normalizeGoalHoursMinutes(parseInt(streakGoalInput, 10) || 120, dailyStreakGoalMins);
+                  upsertStudent(meRecord.id, { customStreakGoalMinutes: normalized });
                   setShowStreakGoalModal(false);
-                  showToast(`連続達成目標を ${formatMinutes(nextMins)} に変更しました`, 'success');
+                  showToast(`連続達成の目標を ${formatMinutes(normalized)} に変更しました`, 'success');
                 }}
-                className="flex-1 py-2.5 rounded-2xl bg-gradient-to-r from-orange-400 to-amber-400 text-slate-950 text-xs font-black shadow"
+                className="flex-1 py-3 rounded-2xl bg-gradient-to-r from-orange-400 to-lime-400 text-slate-950 text-xs font-black shadow-lg"
               >
                 保存する
               </button>
@@ -10697,235 +11121,17 @@ function ButsuminStudyMain() {
         </div>
       )}
 
-      {/* 寝落ち減算モーダル */}
-      {showReduceModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-slate-900 border-2 border-rose-500/50 rounded-3xl p-5 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
-              <h3 className="text-base font-black text-white flex items-center gap-2">
-                <MinusCircle className="w-5 h-5 text-rose-400" />
-                <span>寝落ち減算</span>
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowReduceModal(false)}
-                className="p-1.5 rounded-full bg-slate-800 text-slate-400 hover:text-white"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <p className="text-xs text-slate-300">
-              止め忘れてしまった時間（分）を入力して差し引きます。
-            </p>
-            <div className="grid grid-cols-4 gap-1.5">
-              {[15, 30, 60, 120].map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setCustomReduceMins(String(m))}
-                  className={`py-2 rounded-xl text-xs font-extrabold border ${
-                    Number(customReduceMins) === m
-                      ? 'bg-rose-500 text-white border-rose-400'
-                      : 'bg-slate-950 text-slate-300 border-slate-800'
-                  }`}
-                >
-                  -{m}分
-                </button>
-              ))}
-            </div>
-            <input
-              type="number"
-              min="1"
-              value={customReduceMins}
-              onChange={(e) => setCustomReduceMins(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-rose-500/40 text-white text-center text-base font-black"
-            />
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setShowReduceModal(false)}
-                className="flex-1 py-2.5 rounded-2xl bg-slate-800 text-slate-300 text-xs font-bold"
-              >
-                キャンセル
-              </button>
-              <button
-                type="button"
-                onClick={() => handleReduceMinutes(customReduceMins)}
-                className="flex-1 py-2.5 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black shadow"
-              >
-                差し引く
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 学習記録完了・結果モーダル */}
-      {sessionResultModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-gradient-to-b from-blue-950 via-slate-900 to-slate-950 border-2 border-lime-400/70 rounded-3xl p-5 shadow-2xl text-center space-y-3.5">
-            <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-lime-400 text-slate-950 text-xs font-black">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>{sessionResultModal.encouragement?.badge || 'おつかれさま！'}</span>
-            </span>
-            <h3 className="text-lg font-black text-white">
-              {sessionResultModal.earnedMins}分 の学習を記録したよ！
-            </h3>
-            <div className="flex justify-center">
-              <ButsuminArt
-                stageNumber={sessionResultModal.butsuminStageNum}
-                size={110}
-                customImageUrl={sessionResultModal.butsuminStageCustomUrl}
-                equippedSecret={sessionResultModal.equippedSecret}
-              />
-            </div>
-            <div className="bg-slate-950/85 border border-slate-800 rounded-2xl p-3 text-left space-y-1.5 text-xs">
-              <div className="flex justify-between">
-                <span className="text-slate-400">獲得成長pt</span>
-                <span className="text-lime-400 font-black">+{formatPoints(sessionResultModal.gainedPoints)} pt</span>
-              </div>
-              {sessionResultModal.totalEarnedCoins > 0 && (
-                <div className="flex justify-between">
-                  <span className="text-slate-400">獲得コイン</span>
-                  <span className="text-amber-300 font-black">+{sessionResultModal.totalEarnedCoins} 枚</span>
-                </div>
-              )}
-              {sessionResultModal.leveledUp && (
-                <p className="text-cyan-300 font-black text-center pt-1 border-t border-slate-800">
-                  レベルアップ！ Lv.{sessionResultModal.prevLevel} → Lv.{sessionResultModal.newLevel}
-                </p>
-              )}
-              <p className="text-[11px] text-slate-200 pt-1 border-t border-slate-800 leading-relaxed">
-                {sessionResultModal.encouragement?.body}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setSessionResultModal(null);
-                if (pendingEvolutionQueue.length > 0) {
-                  setActiveEvolutionQueue(pendingEvolutionQueue);
-                  setPendingEvolutionQueue([]);
-                }
-              }}
-              className="w-full py-3 rounded-2xl bg-gradient-to-r from-lime-400 to-emerald-500 text-slate-950 font-black text-sm shadow-lg"
-            >
-              {sessionResultModal.hasPendingEvolution ? '進化を見る！' : 'とじる'}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* 進化アニメーション演出モーダル */}
-      {activeEvolutionQueue.length > 0 && (
-        <EvolutionCinemaModal
-          evolutionQueue={activeEvolutionQueue}
-          onComplete={() => setActiveEvolutionQueue([])}
-        />
-      )}
-
-      {/* 初回卵受け取り演出モーダル */}
-      {eggCeremonyData && (
-        <EggCeremonyModal
-          studentName={eggCeremonyData.studentName}
-          partnerName={eggCeremonyData.partnerName}
-          eggStageName={stageMap.get(1)?.name || '星屑のたまご'}
-          customEggImageUrl={stageMap.get(1)?.customImageUrl || ''}
-          ceremonyText={appConfig.eggCeremonyText}
-          onComplete={() => setEggCeremonyData(null)}
-        />
-      )}
-
-      {/* 管理者：新規生徒追加モーダル */}
-      {showAdminAddStudentModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-slate-900 border-2 border-blue-400/50 rounded-3xl p-5 shadow-2xl space-y-3.5">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
-              <h3 className="text-base font-black text-white">新規生徒を追加</h3>
-              <button
-                type="button"
-                onClick={() => setShowAdminAddStudentModal(false)}
-                className="p-1.5 rounded-full bg-slate-800 text-slate-400 hover:text-white"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <form onSubmit={handleAdminAddStudent} className="space-y-2.5 text-xs">
-              <div className="grid grid-cols-3 gap-2">
-                <select
-                  value={newStForm.grade}
-                  onChange={(e) => setNewStForm({ ...newStForm, grade: e.target.value })}
-                  className="px-2 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold"
-                >
-                  {GRADE_OPTIONS.map((g) => (
-                    <option key={g} value={g}>{g}</option>
-                  ))}
-                </select>
-                <select
-                  value={newStForm.classNum}
-                  onChange={(e) => setNewStForm({ ...newStForm, classNum: e.target.value })}
-                  className="px-2 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold"
-                >
-                  {[...Array(10)].map((_, i) => (
-                    <option key={i + 1} value={`${i + 1}組`}>{i + 1}組</option>
-                  ))}
-                </select>
-                <select
-                  value={String(newStForm.studentNumber || '1')}
-                  onChange={(e) => setNewStForm({ ...newStForm, studentNumber: e.target.value })}
-                  className="px-2 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold"
-                  required
-                >
-                  {[...Array(45)].map((_, i) => (
-                    <option key={i + 1} value={String(i + 1)}>{i + 1}番</option>
-                  ))}
-                </select>
-              </div>
-              <input
-                type="text"
-                value={newStForm.fullName}
-                onChange={(e) => setNewStForm({ ...newStForm, fullName: e.target.value })}
-                placeholder="本名（例：山田 太郎）"
-                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold"
-                required
-              />
-              <input
-                type="text"
-                value={newStForm.nickname}
-                onChange={(e) => setNewStForm({ ...newStForm, nickname: e.target.value })}
-                placeholder="ぶつみん名（例：たまみん）"
-                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-blue-400/40 text-white font-bold"
-                required
-              />
-              <div className="flex gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setShowAdminAddStudentModal(false)}
-                  className="flex-1 py-2.5 rounded-2xl bg-slate-800 text-slate-300 font-bold"
-                >
-                  キャンセル
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 py-2.5 rounded-2xl bg-blue-600 text-white font-black shadow"
-                >
-                  追加する
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* お知らせ全文表示モーダル */}
+      {/* お知らせ全文モーダル */}
       {announcementDetailModal && (
         <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-slate-900 border-2 border-cyan-400/60 rounded-3xl p-5 shadow-2xl space-y-3">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
-              <h3 className="text-sm font-black text-white flex items-center gap-1.5">
-                <Megaphone className="w-4 h-4 text-cyan-300" />
-                <span>{announcementDetailModal.title}</span>
-              </h3>
+          <div className="w-full max-w-sm bg-slate-900 border-2 border-cyan-400/60 rounded-3xl p-5 shadow-2xl space-y-3.5">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <span className="px-2 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 text-[10px] font-black">
+                  お知らせ
+                </span>
+                <h3 className="text-base font-black text-white mt-1">{announcementDetailModal.title}</h3>
+              </div>
               <button
                 type="button"
                 onClick={() => setAnnouncementDetailModal(null)}
@@ -10934,13 +11140,13 @@ function ButsuminStudyMain() {
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <p className="text-xs text-slate-200 leading-relaxed whitespace-pre-wrap break-words">
+            <p className="text-xs text-slate-100 leading-relaxed whitespace-pre-wrap break-words bg-slate-950/80 border border-slate-800 rounded-2xl p-3.5">
               {announcementDetailModal.body}
             </p>
             <button
               type="button"
               onClick={() => setAnnouncementDetailModal(null)}
-              className="w-full py-2.5 rounded-2xl bg-cyan-400 text-slate-950 font-black text-xs"
+              className="w-full py-2.5 rounded-2xl bg-cyan-400 text-slate-950 text-xs font-black"
             >
               閉じる
             </button>
@@ -10948,89 +11154,39 @@ function ButsuminStudyMain() {
         </div>
       )}
 
-      {/* 教科の振り分けモーダル */}
-      {unclassifiedModalRange && (
-        <div className="fixed inset-0 z-50 bg-slate-950/88 backdrop-blur-md flex items-center justify-center p-3 sm:p-4">
-          <div className="w-full max-w-md max-h-[85dvh] bg-slate-900 border-2 border-cyan-400/50 rounded-3xl shadow-2xl flex flex-col overflow-hidden">
-            <div className="shrink-0 px-4 py-3 bg-slate-950/90 border-b border-slate-800 flex items-center justify-between">
-              <h3 className="text-sm font-black text-white">教科の振り分け・修正</h3>
-              <button
-                type="button"
-                onClick={() => setUnclassifiedModalRange(null)}
-                className="p-1.5 rounded-full bg-slate-800 text-slate-300"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-2">
-              {unclassifiedLogsForModal.length === 0 ? (
-                <p className="text-xs text-slate-400 text-center py-6">該当する記録はありません</p>
-              ) : (
-                unclassifiedLogsForModal.map((log) => (
-                  <div key={log.id} className="p-3 rounded-2xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-[10px] text-slate-400">{formatDateTimeJp(log.timestamp)}</p>
-                      <p className="text-xs font-black text-white">{log.minutes}分</p>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <select
-                        value={log.subject || ''}
-                        onChange={(e) => handleUpdateLogSubject(log.id, e.target.value)}
-                        className="px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-[11px] text-white font-bold"
-                      >
-                        <option value="">未分類</option>
-                        {SUBJECT_OPTIONS.map((opt) => (
-                          <option key={opt.id} value={opt.id}>{opt.label}</option>
-                        ))}
-                      </select>
-                      {log.minutes > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => openSplitLogModal(log)}
-                          className="px-2 py-1 rounded-lg bg-slate-800 text-cyan-300 text-[10px] font-bold"
-                        >
-                          分割
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-            <div className="shrink-0 px-4 py-3 bg-slate-950/90 border-t border-slate-800">
-              <button
-                type="button"
-                onClick={() => setUnclassifiedModalRange(null)}
-                className="w-full py-2.5 rounded-2xl bg-slate-800 text-slate-200 font-bold text-xs"
-              >
-                閉じる
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 学習記録の分割モーダル */}
+      {/* 履歴分割モーダル */}
       {splitTargetLog && (
-        <div className="fixed inset-0 z-[60] bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
-          <form onSubmit={handleSaveSplitLog} className="w-full max-w-sm bg-slate-900 border-2 border-cyan-400/60 rounded-3xl p-5 shadow-2xl space-y-3">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-              <h3 className="text-sm font-black text-white">記録を分割（計 {splitTargetLog.minutes}分）</h3>
-              <button type="button" onClick={() => setSplitTargetLog(null)} className="p-1 rounded-full bg-slate-800 text-slate-300">
+        <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-slate-900 border-2 border-cyan-400/60 rounded-3xl p-5 shadow-2xl space-y-3.5">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+              <div>
+                <h3 className="text-sm font-black text-white">記録を教科別に分割</h3>
+                <p className="text-[10px] text-cyan-300 font-bold">
+                  元の時間：{splitTargetLog.minutes}分
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setSplitTargetLog(null);
+                  setSplitRows([]);
+                }}
+                className="p-1.5 rounded-full bg-slate-800 text-slate-400 hover:text-white"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="space-y-2">
+
+            <form onSubmit={handleSaveSplitLog} className="space-y-2.5 text-xs">
               {splitRows.map((row, idx) => (
-                <div key={row.id} className="flex items-center gap-2">
+                <div key={row.id || idx} className="flex items-center gap-2">
                   <select
                     value={row.subject}
                     onChange={(e) => {
-                      const next = [...splitRows];
-                      next[idx] = { ...row, subject: e.target.value };
-                      setSplitRows(next);
+                      const val = e.target.value;
+                      setSplitRows((prev) => prev.map((r, i) => (i === idx ? { ...r, subject: val } : r)));
                     }}
-                    className="flex-1 px-2 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white font-bold"
+                    className="flex-1 px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold"
                   >
                     <option value="">未分類</option>
                     {SUBJECT_OPTIONS.map((opt) => (
@@ -11043,81 +11199,284 @@ function ButsuminStudyMain() {
                     max={splitTargetLog.minutes}
                     value={row.minutes}
                     onChange={(e) => {
-                      const next = [...splitRows];
-                      next[idx] = { ...row, minutes: parseInt(e.target.value, 10) || 0 };
-                      setSplitRows(next);
+                      const val = parseInt(e.target.value, 10) || 0;
+                      setSplitRows((prev) => prev.map((r, i) => (i === idx ? { ...r, minutes: val } : r)));
                     }}
-                    className="w-16 px-2 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white font-black text-center"
+                    className="w-20 px-2 py-2 rounded-xl bg-slate-950 border border-slate-700 text-lime-300 font-black text-center"
                   />
-                  <span className="text-xs text-slate-400">分</span>
+                  <span className="text-[10px] text-slate-400">分</span>
                 </div>
               ))}
-            </div>
-            <div className="flex gap-2 pt-1">
-              <button type="button" onClick={() => setSplitTargetLog(null)} className="flex-1 py-2.5 rounded-2xl bg-slate-800 text-slate-300 text-xs font-bold">
-                キャンセル
-              </button>
-              <button type="submit" className="flex-1 py-2.5 rounded-2xl bg-cyan-400 text-slate-950 text-xs font-black">
-                分割して保存
-              </button>
-            </div>
-          </form>
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSplitRows((prev) => [
+                      ...prev,
+                      { id: `r_${Date.now()}_${prev.length}`, subject: 'english', minutes: 0 }
+                    ])
+                  }
+                  className="px-3 py-2.5 rounded-xl bg-slate-800 text-cyan-300 font-bold"
+                >
+                  + 行追加
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 to-lime-400 text-slate-950 font-black"
+                >
+                  分割を保存
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 
-      {/* 12時間超過ガードモーダル */}
+      {/* 未分類・教科別振り分けモーダル */}
+      {unclassifiedModalRange && (
+        <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md max-h-[82dvh] bg-slate-900 border-2 border-amber-400/60 rounded-3xl shadow-2xl flex flex-col overflow-hidden">
+            <div className="shrink-0 px-4 py-3 bg-slate-950 border-b border-slate-800 flex items-center justify-between">
+              <h3 className="text-sm font-black text-white">教科の振り分け・修正</h3>
+              <button
+                type="button"
+                onClick={() => setUnclassifiedModalRange(null)}
+                className="p-1.5 rounded-full bg-slate-800 text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-2 text-xs">
+              {unclassifiedLogsForModal.length === 0 ? (
+                <p className="text-center text-slate-400 py-6">該当する記録はありません</p>
+              ) : (
+                unclassifiedLogsForModal.map((log) => (
+                  <div
+                    key={log.id}
+                    className="p-2.5 rounded-2xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-bold text-white">{log.minutes}分 学習</p>
+                      <p className="text-[10px] text-slate-400">{formatDateTimeJp(log.timestamp)}</p>
+                    </div>
+                    <select
+                      value={log.subject || ''}
+                      onChange={(e) => handleUpdateLogSubject(log.id, e.target.value)}
+                      className="px-2 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-white font-bold text-[11px]"
+                    >
+                      <option value="">未分類</option>
+                      {SUBJECT_OPTIONS.map((opt) => (
+                        <option key={opt.id} value={opt.id}>{opt.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 12時間超過モーダル */}
       {invalid12hModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-slate-900 border-2 border-amber-500/60 rounded-3xl p-5 shadow-2xl space-y-3 text-center">
-            <AlertTriangle className="w-8 h-8 text-amber-400 mx-auto" />
-            <h3 className="text-base font-black text-white">12時間超過のため無効化されました</h3>
+        <div className="fixed inset-0 z-50 bg-slate-950/88 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-slate-900 border-2 border-rose-500/60 rounded-3xl p-5 text-center space-y-3.5 shadow-2xl">
+            <AlertTriangle className="w-10 h-10 text-rose-400 mx-auto" />
+            <h3 className="text-base font-black text-white">連続12時間を超えたため無効化</h3>
             <p className="text-xs text-slate-300 leading-relaxed">
-              連続計測が12時間を超えたため、寝落ち防止ルールによりタイマーをリセットしました。
+              止め忘れ防止のため、連続12時間以上の計測は記録されずにリセットされました。
             </p>
             <button
               type="button"
               onClick={() => setInvalid12hModal(false)}
-              className="w-full py-2.5 rounded-2xl bg-amber-400 text-slate-950 font-black text-xs"
+              className="w-full py-3 rounded-2xl bg-rose-500 text-white text-xs font-black"
             >
-              わかりました
+              確認した
             </button>
           </div>
         </div>
       )}
 
-      {/* 新年度クラス・出席番号変更要求モーダル */}
-      {needsClassUpdate && (
-        <div className="fixed inset-0 z-50 bg-slate-950/92 backdrop-blur-md flex items-center justify-center p-4">
-          <form onSubmit={handleConfirmClassUpdate} className="w-full max-w-sm bg-slate-900 border-2 border-cyan-400 rounded-3xl p-5 shadow-2xl space-y-4">
-            <div className="text-center space-y-1">
-              <h3 className="text-base font-black text-white">{currentFiscalYear}年度 クラス・番号の確認</h3>
-              <p className="text-xs text-slate-300">新しいクラスと出席番号を選んでください。</p>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <select
-                value={promptClassNum}
-                onChange={(e) => setPromptClassNum(e.target.value)}
-                className="px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold text-sm"
+      {/* 寝落ち減算モーダル */}
+      {showReduceModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-slate-900 border-2 border-rose-500/50 rounded-3xl p-5 space-y-3.5 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+              <h3 className="text-base font-black text-white flex items-center gap-1.5">
+                <MinusCircle className="w-5 h-5 text-rose-400" />
+                <span>寝落ち減算</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowReduceModal(false)}
+                className="p-1.5 rounded-full bg-slate-800 text-slate-400 hover:text-white"
               >
-                {[...Array(10)].map((_, i) => (
-                  <option key={i + 1} value={`${i + 1}組`}>{i + 1}組</option>
-                ))}
-              </select>
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-4 gap-1.5">
+              {[15, 30, 60, 120].map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => handleReduceMinutes(m)}
+                  className="py-2.5 rounded-xl bg-rose-950/70 hover:bg-rose-900 border border-rose-500/40 text-rose-200 text-xs font-black"
+                >
+                  -{m}分
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-2">
               <input
-                type="text"
-                value={promptStudentNumber}
-                onChange={(e) => setPromptStudentNumber(e.target.value)}
-                className="px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold text-sm text-center"
-                required
+                type="number"
+                min="1"
+                max="1440"
+                value={customReduceMins}
+                onChange={(e) => setCustomReduceMins(e.target.value)}
+                className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white text-xs font-black text-center"
+              />
+              <button
+                type="button"
+                onClick={() => handleReduceMinutes(parseInt(customReduceMins, 10) || 0)}
+                className="px-4 py-2 rounded-xl bg-rose-500 text-white text-xs font-black"
+              >
+                差し引く
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 学習セッション結果モーダル */}
+      {sessionResultModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/88 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-gradient-to-b from-blue-950 via-slate-900 to-slate-950 border-2 border-lime-400/60 rounded-3xl p-6 text-center space-y-3.5 shadow-2xl">
+            <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-lime-400 text-slate-950 text-xs font-black">
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>{sessionResultModal.encouragement?.badge || 'おつかれさま！'}</span>
+            </span>
+            <h3 className="text-xl font-black text-white">+{sessionResultModal.earnedMins}分 記録完了！</h3>
+            <div className="flex justify-center">
+              <ButsuminArt
+                stageNumber={sessionResultModal.butsuminStageNum}
+                size={120}
+                customImageUrl={sessionResultModal.butsuminStageCustomUrl}
+                equippedSecret={sessionResultModal.equippedSecret}
               />
             </div>
+            <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-3 space-y-1 text-xs">
+              <p className="font-black text-lime-400">+{formatPoints(sessionResultModal.gainedPoints)} 成長pt</p>
+              {sessionResultModal.totalEarnedCoins > 0 && (
+                <p className="font-black text-amber-300">+{sessionResultModal.totalEarnedCoins} コイン獲得！</p>
+              )}
+              {sessionResultModal.leveledUp && (
+                <p className="font-black text-cyan-300">
+                  レベルアップ！Lv.{sessionResultModal.prevLevel} → Lv.{sessionResultModal.newLevel}
+                </p>
+              )}
+            </div>
+            <p className="text-xs text-slate-200 leading-relaxed">
+              {sessionResultModal.encouragement?.body}
+            </p>
             <button
-              type="submit"
-              className="w-full py-3 rounded-2xl bg-gradient-to-r from-cyan-400 to-lime-400 text-slate-950 font-black text-sm shadow-lg"
+              type="button"
+              onClick={() => {
+                setSessionResultModal(null);
+                if (pendingEvolutionQueue.length > 0) {
+                  setActiveEvolutionQueue(pendingEvolutionQueue);
+                  setPendingEvolutionQueue([]);
+                }
+              }}
+              className="w-full py-3 rounded-2xl bg-gradient-to-r from-lime-400 to-emerald-500 text-slate-950 text-sm font-black shadow-lg"
             >
-              更新して続ける
+              {sessionResultModal.hasPendingEvolution ? '進化を見る！' : '閉じる'}
             </button>
-          </form>
+          </div>
+        </div>
+      )}
+
+      {/* 進化演出モーダル */}
+      {activeEvolutionQueue.length > 0 && (
+        <EvolutionCinemaModal
+          evolutionQueue={activeEvolutionQueue}
+          onComplete={() => setActiveEvolutionQueue([])}
+        />
+      )}
+
+      {/* 卵授与セレモニーモーダル */}
+      {eggCeremonyData && meRecord && (
+        <EggCeremonyModal
+          studentName={eggCeremonyData.studentName}
+          partnerName={eggCeremonyData.partnerName}
+          eggStageName={stageMap.get(1)?.name || '星屑のたまご'}
+          customEggImageUrl={stageMap.get(1)?.customImageUrl || null}
+          ceremonyText={appConfig.eggCeremonyText}
+          onComplete={() => setEggCeremonyData(null)}
+        />
+      )}
+
+      {/* 新年度クラス・出席番号変更要求モーダル */}
+      {needsClassUpdate && meRecord && (
+        <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-slate-900 border-2 border-cyan-400/60 rounded-3xl p-5 shadow-2xl space-y-4">
+            <h3 className="text-base font-black text-white">{currentFiscalYear}年度のクラス・出席番号</h3>
+            <form onSubmit={handleConfirmClassUpdate} className="space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={promptClassNum}
+                  onChange={(e) => setPromptClassNum(e.target.value)}
+                  className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold"
+                >
+                  {[...Array(10)].map((_, i) => (
+                    <option key={i + 1} value={`${i + 1}組`}>{i + 1}組</option>
+                  ))}
+                </select>
+                <select
+                  value={promptStudentNumber}
+                  onChange={(e) => setPromptStudentNumber(e.target.value)}
+                  className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold text-center"
+                  required
+                >
+                  {[...Array(45)].map((_, i) => (
+                    <option key={i + 1} value={String(i + 1)}>{i + 1}番</option>
+                  ))}
+                </select>
+              </div>
+              <button
+                type="submit"
+                className="w-full py-3 rounded-2xl bg-gradient-to-r from-cyan-400 to-lime-400 text-slate-950 font-black"
+              >
+                確定する
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* 確認ダイアログモーダル */}
+      {confirmAction && (
+        <div className="fixed inset-0 z-50 bg-slate-950/88 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-slate-900 border-2 border-rose-500/60 rounded-3xl p-5 shadow-2xl space-y-4 text-center">
+            <h3 className="text-base font-black text-white">{confirmAction.title}</h3>
+            <p className="text-xs text-slate-300 leading-relaxed">{confirmAction.message}</p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmAction(null)}
+                className="flex-1 py-2.5 rounded-2xl bg-slate-800 text-slate-300 text-xs font-bold"
+              >
+                キャンセル
+              </button>
+              <button
+                type="button"
+                onClick={confirmAction.onConfirm}
+                className="flex-1 py-2.5 rounded-2xl bg-rose-500 text-white text-xs font-black"
+              >
+                実行する
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
