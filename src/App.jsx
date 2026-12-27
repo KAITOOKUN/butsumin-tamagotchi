@@ -7347,6 +7347,11 @@ function ButsuminStudyMain() {
           0% { opacity: 1; transform: translateY(0) scale(0.8); }
           100% { opacity: 0; transform: translateY(-28px) scale(1.25); }
         }
+        @media screen and (max-width: 768px) {
+          input, select, textarea {
+            font-size: 16px !important;
+          }
+        }
         .butsumin-idle {
           animation: butsuminCreatureIdle 7.4s ease-in-out infinite;
           transform-origin: bottom center;
