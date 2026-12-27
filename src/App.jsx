@@ -565,70 +565,79 @@ const getBranchWeights = (student) => {
 };
 
 const evaluateEvolutionBranch = (student) => {
-  if (!student) return 'wild';
-  if (student.evolutionBranch && EVOLUTION_BRANCHES[student.evolutionBranch]) {
-    return student.evolutionBranch;
-  }
+  if (!student) return 'standard';
   const weights = getBranchWeights(student);
+  const seed = student.evolutionRollSeed || student.id || 'butsumin';
+  const roll = hashSeedToUnitFloat(`${seed}_branch`);
   const entries = Object.entries(weights);
-  const totalWeight = entries.reduce((sum, [, w]) => sum + Math.max(0, Number(w) || 0), 0);
-  if (totalWeight <= 0) return 'wild';
-
-  const seed = student.evolutionRollSeed || student.id || student.nickname || 'default';
-  const roll = hashSeedToUnitFloat(seed) * totalWeight;
-  let cumulative = 0;
-  for (const [branchId, weight] of entries) {
-    cumulative += Math.max(0, Number(weight) || 0);
-    if (roll <= cumulative) return branchId;
+  const total = entries.reduce((sum, [, w]) => sum + Math.max(0, Number(w) || 0), 0);
+  if (total <= 0) return 'standard';
+  let acc = 0;
+  for (const [id, w] of entries) {
+    acc += Math.max(0, Number(w) || 0) / total;
+    if (roll <= acc) return id;
   }
-  return 'wild';
+  return 'standard';
 };
 
-const applyBranchToStage = (stage, branchId) => {
-  if (!stage || stage.stageNumber < 13 || stage.stageNumber > 16) return stage;
-  const branch = EVOLUTION_BRANCHES[branchId] || EVOLUTION_BRANCHES.wild;
-  const preset = BRANCH_STAGE_PRESETS[branch.id]?.[stage.stageNumber] || {};
-  const bOv = stage.branchOverrides && stage.branchOverrides[branch.id] ? stage.branchOverrides[branch.id] : {};
-  const defaultBranchImageUrl =
-    branch.id === 'standard'
-      ? `./images/stage_${String(stage.stageNumber).padStart(2, '0')}.png`
-      : `./images/stage_${String(stage.stageNumber).padStart(2, '0')}_${branch.id}.png`;
+const applyBranchToStage = (stage, branchId = '') => {
+  if (!stage) return null;
+  const stNum = Number(stage.stageNumber) || 1;
+  const preset = BRANCH_STAGE_PRESETS[branchId]?.[stNum] || null;
+  const branchOv = stage.branchOverrides?.[branchId] || null;
+  const branchImage =
+    branchId && branchId !== 'standard' && stNum >= 13 && stNum <= 16
+      ? `./images/stage_${String(stNum).padStart(2, '0')}_${branchId}.png`
+      : stage.customImageUrl || '';
   return {
     ...stage,
-    name: bOv.name || preset.name || `${branch.prefix}${stage.name}`,
-    evoMsg: bOv.evoMsg || preset.evoMsg || stage.evoMsg,
-    desc: bOv.desc || preset.desc || `${branch.descBonus} ${stage.desc}`,
-    customImageUrl: bOv.imageUrl || bOv.customImageUrl || stage.customImageUrl || defaultBranchImageUrl,
-    branchId: branch.id,
-    branchLabel: branch.label,
-    branchShortLabel: branch.shortLabel,
-    branchBadgeClass: branch.badgeClass
+    ...(preset || {}),
+    ...(branchOv || {}),
+    customImageUrl: branchOv?.imageUrl || branchOv?.customImageUrl || branchImage || stage.customImageUrl || ''
   };
 };
 
-const getRequiredPointsForLevel = (level) => {
-  const lv = Math.max(1, Math.min(MAX_LEVEL, Math.floor(Number(level) || 1)));
-  if (lv <= 1) return 0;
-  // 1日2時間(120pt) × 365日 = 43,800pt を目安に、Lv.100(第30形態)で約1年到達に調整
-  return Math.round(18 * (lv - 1) + 4.29 * Math.pow(lv - 1, 2));
+const getDateKey = (offsetDays = 0) => {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() + offsetDays);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+const getRequiredPointsForLevel = (lv) => {
+  const levelNum = Math.max(1, Math.min(MAX_LEVEL, Number(lv) || 1));
+  const delta = levelNum - 1;
+  return Math.round(18 * delta + 4.29 * delta * delta);
 };
 
 const FINAL_STAGE_POINTS = getRequiredPointsForLevel(MAX_LEVEL);
 
-// ==========================================
-// 2. 日付・フォーマット・放置状態（うんち・風邪・おばけ）判定ヘルパー
-// ==========================================
-const getDateKey = (offsetDays = 0) => {
-  const d = new Date();
-  d.setDate(d.getDate() + (Number(offsetDays) || 0));
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+const DEFAULT_SCHEDULED_BONUSES = {
+  weekdayMorning: {
+    enabled: true,
+    startTime: '07:45',
+    endTime: '08:15',
+    multiplier: 1.5
+  },
+  weekendMorning: {
+    enabled: true,
+    startTime: '08:00',
+    endTime: '09:00',
+    multiplier: 2
+  }
 };
 
-// 平日の 7:45〜8:15（月〜金・祝日除く）の自動朝学習ボーナス 1.5倍 判定
-const getWeekdayMorningBonusState = (nowMs) => {
+const parseClockHm = (str, fallbackH, fallbackM) => {
+  const m = String(str || '').match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return { h: fallbackH, min: fallbackM };
+  return {
+    h: Math.max(0, Math.min(23, Number(m[1]))),
+    min: Math.max(0, Math.min(59, Number(m[2])))
+  };
+};
+
+// 平日の 7:45〜8:15（月〜金・祝日除く）の自動朝学習ボーナス 1.5倍 判定（設定で個別変更可）
+const getWeekdayMorningBonusState = (nowMs, config = null) => {
   const d = new Date(nowMs);
   const dow = d.getDay();
   if (dow === 0 || dow === 6) return { isActive: false, multiplier: 1, remainingSeconds: 0 };
@@ -636,18 +645,58 @@ const getWeekdayMorningBonusState = (nowMs) => {
   if (typeof JP_HOLIDAYS !== 'undefined' && JP_HOLIDAYS[dateKey]) {
     return { isActive: false, multiplier: 1, remainingSeconds: 0 };
   }
+  const cfg = { ...DEFAULT_SCHEDULED_BONUSES.weekdayMorning, ...(config || {}) };
+  if (cfg.enabled === false) return { isActive: false, multiplier: 1, remainingSeconds: 0 };
+
+  const sHm = parseClockHm(cfg.startTime, 7, 45);
+  const eHm = parseClockHm(cfg.endTime, 8, 15);
+  const mult = Math.max(1.1, Math.min(50, Number(cfg.multiplier) || 1.5));
+
   const start = new Date(d);
-  start.setHours(7, 45, 0, 0);
+  start.setHours(sHm.h, sHm.min, 0, 0);
   const end = new Date(d);
-  end.setHours(8, 15, 0, 0);
+  end.setHours(eHm.h, eHm.min, 0, 0);
   const startMs = start.getTime();
   const endMs = end.getTime();
-  if (nowMs >= startMs && nowMs < endMs) {
+  if (endMs > startMs && nowMs >= startMs && nowMs < endMs) {
     return {
       isActive: true,
-      multiplier: 1.5,
+      multiplier: mult,
       remainingSeconds: Math.max(0, Math.ceil((endMs - nowMs) / 1000)),
-      label: '朝学習ボーナス（平日7:45〜8:15）',
+      label: `朝学習ボーナス（平日${String(sHm.h).padStart(2, '0')}:${String(sHm.min).padStart(2, '0')}〜${String(eHm.h).padStart(2, '0')}:${String(eHm.min).padStart(2, '0')}）`,
+      startTimeMs: startMs,
+      endTimeMs: endMs
+    };
+  }
+  return { isActive: false, multiplier: 1, remainingSeconds: 0 };
+};
+
+// 土日祝の 8:00〜9:00 の自動朝学習ボーナス 2倍 判定（設定で個別変更可）
+const getWeekendMorningBonusState = (nowMs, config = null) => {
+  const d = new Date(nowMs);
+  const dow = d.getDay();
+  const dateKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const isHoliday = typeof JP_HOLIDAYS !== 'undefined' && Boolean(JP_HOLIDAYS[dateKey]);
+  if (dow !== 0 && dow !== 6 && !isHoliday) return { isActive: false, multiplier: 1, remainingSeconds: 0 };
+  const cfg = { ...DEFAULT_SCHEDULED_BONUSES.weekendMorning, ...(config || {}) };
+  if (cfg.enabled === false) return { isActive: false, multiplier: 1, remainingSeconds: 0 };
+
+  const sHm = parseClockHm(cfg.startTime, 8, 0);
+  const eHm = parseClockHm(cfg.endTime, 9, 0);
+  const mult = Math.max(1.1, Math.min(50, Number(cfg.multiplier) || 2));
+
+  const start = new Date(d);
+  start.setHours(sHm.h, sHm.min, 0, 0);
+  const end = new Date(d);
+  end.setHours(eHm.h, eHm.min, 0, 0);
+  const startMs = start.getTime();
+  const endMs = end.getTime();
+  if (endMs > startMs && nowMs >= startMs && nowMs < endMs) {
+    return {
+      isActive: true,
+      multiplier: mult,
+      remainingSeconds: Math.max(0, Math.ceil((endMs - nowMs) / 1000)),
+      label: `土日祝朝ボーナス（${String(sHm.h).padStart(2, '0')}:${String(sHm.min).padStart(2, '0')}〜${String(eHm.h).padStart(2, '0')}:${String(eHm.min).padStart(2, '0')}）`,
       startTimeMs: startMs,
       endTimeMs: endMs
     };
@@ -960,6 +1009,16 @@ const sanitizeAppConfig = (raw = {}) => ({
   eggCeremonyText: { ...DEFAULT_EGG_CEREMONY_TEXT, ...(raw.eggCeremonyText || {}) },
   announcements: Array.isArray(raw.announcements) ? raw.announcements : [],
   bonusTime: raw.bonusTime || { isActive: false, multiplier: 2, startTimeMs: 0, endTimeMs: 0, durationMinutes: 60 },
+  scheduledBonuses: {
+    weekdayMorning: {
+      ...DEFAULT_SCHEDULED_BONUSES.weekdayMorning,
+      ...(raw.scheduledBonuses?.weekdayMorning || {})
+    },
+    weekendMorning: {
+      ...DEFAULT_SCHEDULED_BONUSES.weekendMorning,
+      ...(raw.scheduledBonuses?.weekendMorning || {})
+    }
+  },
   stageOverrides: raw.stageOverrides && typeof raw.stageOverrides === 'object' ? raw.stageOverrides : {},
   feedbacks: Array.isArray(raw.feedbacks) ? raw.feedbacks : [],
   requireClassUpdateFiscalYear: Number(raw.requireClassUpdateFiscalYear) || 0
@@ -3864,15 +3923,20 @@ function ButsuminStudyMain() {
           label: 'ボーナスタイム！'
         }
       : null;
-    const morningState = getWeekdayMorningBonusState(nowMs);
+    const morningState = getWeekdayMorningBonusState(nowMs, appConfig.scheduledBonuses?.weekdayMorning);
+    const weekendState = getWeekendMorningBonusState(nowMs, appConfig.scheduledBonuses?.weekendMorning);
 
-    if (manualState && morningState.isActive) {
-      return manualState.multiplier >= morningState.multiplier ? manualState : morningState;
+    const candidates = [
+      manualState,
+      morningState.isActive ? morningState : null,
+      weekendState.isActive ? weekendState : null
+    ].filter(Boolean);
+    if (candidates.length > 0) {
+      candidates.sort((a, b) => b.multiplier - a.multiplier);
+      return candidates[0];
     }
-    if (manualState) return manualState;
-    if (morningState.isActive) return morningState;
     return { isActive: false, multiplier: 1, remainingSeconds: 0, label: '' };
-  }, [appConfig.bonusTime, nowMs]);
+  }, [appConfig.bonusTime, appConfig.scheduledBonuses, nowMs]);
 
   const activeAnnouncements = useMemo(() => {
     const list = Array.isArray(appConfig.announcements) ? appConfig.announcements : [];
@@ -4438,6 +4502,18 @@ function ButsuminStudyMain() {
 
   const [bonusMultiplierInput, setBonusMultiplierInput] = useState(() => String(appConfig.bonusTime.multiplier || 2));
   const [bonusDurationInput, setBonusDurationInput] = useState(() => String(appConfig.bonusTime.durationMinutes || 60));
+  const [bonusStartTimeInput, setBonusStartTimeInput] = useState(() => {
+    const bt = appConfig.bonusTime;
+    const baseMs = bt?.startTimeMs ? Number(bt.startTimeMs) : Date.now();
+    const d = new Date(baseMs);
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  });
+  const [bonusEndTimeInput, setBonusEndTimeInput] = useState(() => {
+    const bt = appConfig.bonusTime;
+    const baseMs = bt?.endTimeMs ? Number(bt.endTimeMs) : Date.now() + 60 * 60 * 1000;
+    const d = new Date(baseMs);
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  });
 
   const [noticeTitleInput, setNoticeTitleInput] = useState('');
   const [noticeBodyInput, setNoticeBodyInput] = useState('');
@@ -5164,16 +5240,49 @@ function ButsuminStudyMain() {
   const handleStartBonusTime = (e) => {
     if (e) e.preventDefault();
     const mult = Math.max(1.1, Math.min(50, parseFloat(bonusMultiplierInput) || 2));
+    const parseClockToMs = (hhmm, baseDate = new Date()) => {
+      const m = String(hhmm || '').match(/^(\d{1,2}):(\d{2})$/);
+      if (!m) return null;
+      const h = Number(m[1]);
+      const min = Number(m[2]);
+      if (h < 0 || h > 23 || min < 0 || min > 59) return null;
+      const dt = new Date(baseDate);
+      dt.setHours(h, min, 0, 0);
+      return dt.getTime();
+    };
+
+    const now = Date.now();
+    const startMs = parseClockToMs(bonusStartTimeInput, new Date(now));
+    let endMs = parseClockToMs(bonusEndTimeInput, new Date(now));
+
+    if (startMs !== null && endMs !== null) {
+      if (endMs <= startMs) {
+        endMs += 24 * 60 * 60 * 1000;
+      }
+      const durMins = Math.max(1, Math.round((endMs - startMs) / 60000));
+      setBonusDurationInput(String(durMins));
+      const res = persistAppConfig({
+        ...appConfig,
+        bonusTime: { isActive: true, multiplier: mult, startTimeMs: startMs, endTimeMs: endMs, durationMinutes: durMins }
+      });
+      if (res.ok) {
+        setNowMs(now);
+        const startLabel = formatDateTimeJp(startMs).split(' ')[1] || bonusStartTimeInput;
+        const endLabel = formatDateTimeJp(endMs).split(' ')[1] || bonusEndTimeInput;
+        showToast(`ボーナスタイムを設定しました（${startLabel}〜${endLabel}・成長pt ${mult}倍）`, 'success');
+      }
+      return;
+    }
+
     const durMins = Math.max(1, Math.min(1440, parseInt(bonusDurationInput, 10) || 60));
-    const start = Date.now();
-    const end = start + durMins * 60 * 1000;
+    const end = now + durMins * 60 * 1000;
 
     const res = persistAppConfig({
       ...appConfig,
-      bonusTime: { isActive: true, multiplier: mult, startTimeMs: start, endTimeMs: end, durationMinutes: durMins }
+      bonusTime: { isActive: true, multiplier: mult, startTimeMs: now, endTimeMs: end, durationMinutes: durMins }
     });
     if (res.ok) {
-      setNowMs(start);
+      setNowMs(now);
       showToast(`ボーナスタイム発動！（${durMins}分間・成長pt ${mult}倍）`, 'success');
     }
   };
@@ -5798,23 +5907,27 @@ function ButsuminStudyMain() {
       const eco = appConfig.economy;
       const baseGoalMins = normalizeGoalHoursMinutes(eco.dailyStreakGoalMinutes, 120);
       const goalMins = normalizeGoalHoursMinutes(meRecord.customStreakGoalMinutes || baseGoalMins, baseGoalMins);
-      const ptsPerMin = eco.pointsPerMinute;
+      const ptsPerMin = Math.max(1, Number(eco.pointsPerMinute) || 1);
 
       const todayKey = getDateKey(0);
       const effectiveDateKey = targetDateKey || todayKey;
       const isToday = effectiveDateKey === todayKey;
-
-      const bt = appConfig.bonusTime;
-      const sessionEndMs = isToday
-        ? Date.now()
-        : parseDateKeyToLocalMiddayMs(effectiveDateKey) || Date.now();
+      const sessionEndMs = Date.now();
       const sessionStartMs = sessionEndMs - safeMins * 60 * 1000;
-      const hasManualBonusWindow =
-        isToday && bt && bt.isActive && bt.startTimeMs && bt.endTimeMs && bt.endTimeMs > bt.startTimeMs;
-      const manualMult = hasManualBonusWindow ? Math.max(1.1, Number(bt.multiplier) || 2) : 1;
 
-      const morningWin = isToday ? getWeekdayMorningBonusState(sessionEndMs) : { isActive: false };
+      const bt = appConfig.bonusTime || {};
+      const hasManualBonusWindow = Boolean(bt.isActive && bt.startTimeMs && bt.endTimeMs && bt.endTimeMs > bt.startTimeMs);
+      const manualMult = Math.max(1.1, Number(bt.multiplier) || 2);
+
+      const morningWin = isToday
+        ? getWeekdayMorningBonusState(sessionEndMs, appConfig.scheduledBonuses?.weekdayMorning)
+        : { isActive: false };
+      const weekendWin = isToday
+        ? getWeekendMorningBonusState(sessionEndMs, appConfig.scheduledBonuses?.weekendMorning)
+        : { isActive: false };
+
       const hasMorningBonusWindow = morningWin.isActive && morningWin.startTimeMs && morningWin.endTimeMs;
+      const hasWeekendBonusWindow = weekendWin.isActive && weekendWin.startTimeMs && weekendWin.endTimeMs;
 
       const manualOverlapMs = hasManualBonusWindow
         ? Math.max(0, Math.min(sessionEndMs, bt.endTimeMs) - Math.max(sessionStartMs, bt.startTimeMs))
@@ -5822,14 +5935,22 @@ function ButsuminStudyMain() {
       const morningOverlapMs = hasMorningBonusWindow
         ? Math.max(0, Math.min(sessionEndMs, morningWin.endTimeMs) - Math.max(sessionStartMs, morningWin.startTimeMs))
         : 0;
+      const weekendOverlapMs = hasWeekendBonusWindow
+        ? Math.max(0, Math.min(sessionEndMs, weekendWin.endTimeMs) - Math.max(sessionStartMs, weekendWin.startTimeMs))
+        : 0;
 
-      const useManual = manualOverlapMs > 0 && (manualMult >= 1.5 || morningOverlapMs === 0);
-      const overlapMs = useManual ? manualOverlapMs : morningOverlapMs;
-      const bonusMultiplierValue = useManual ? manualMult : morningOverlapMs > 0 ? 1.5 : 1;
-      const bonusLabel = useManual ? 'ボーナスタイム' : '朝学習ボーナス';
+      const windowCandidates = [
+        manualOverlapMs > 0 ? { overlapMs: manualOverlapMs, mult: manualMult, label: 'ボーナスタイム' } : null,
+        morningOverlapMs > 0 ? { overlapMs: morningOverlapMs, mult: morningWin.multiplier, label: '朝学習ボーナス' } : null,
+        weekendOverlapMs > 0 ? { overlapMs: weekendOverlapMs, mult: weekendWin.multiplier, label: '土日朝ボーナス' } : null
+      ].filter(Boolean);
+      windowCandidates.sort((a, b) => b.mult - a.mult);
 
-      const bonusMins = Math.min(safeMins, Math.round(overlapMs / 60000));
+      const bestWin = windowCandidates[0] || null;
+      const bonusMins = bestWin ? Math.min(safeMins, Math.round(bestWin.overlapMs / 60000)) : 0;
       const normalMins = Math.max(0, safeMins - bonusMins);
+      const bonusMultiplierValue = bestWin ? bestWin.mult : 1;
+      const bonusLabel = bestWin ? bestWin.label : 'ボーナスタイム';
       const currentMultiplier = bonusMins > 0 ? bonusMultiplierValue : 1;
 
       const yesterdayKey = getDateKey(-1);
@@ -7351,6 +7472,12 @@ function ButsuminStudyMain() {
           input, select, textarea {
             font-size: 16px !important;
           }
+          input[type="time"], input[type="date"] {
+            min-width: 0;
+            max-width: 100%;
+            width: 100%;
+            -webkit-appearance: none;
+          }
         }
         .butsumin-idle {
           animation: butsuminCreatureIdle 7.4s ease-in-out infinite;
@@ -7874,18 +8001,6 @@ function ButsuminStudyMain() {
                       <div className="flex items-center justify-end gap-1">
                         <Coins className="w-3.5 h-3.5 text-amber-400" />
                         <span className="text-[10px] text-amber-300 font-bold">所持コイン</span>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setShowEconomyRulesModal(true);
-                          }}
-                          aria-label="コインとポイントの仕組みを見る"
-                          title="コインとポイントの仕組みを見る"
-                          className="relative z-30 ml-0.5 w-5 h-5 rounded-full bg-cyan-500/25 hover:bg-cyan-500/40 border border-cyan-400/60 text-cyan-200 flex items-center justify-center transition cursor-pointer"
-                        >
-                          <HelpCircle className="w-3.5 h-3.5 pointer-events-none" />
-                        </button>
                       </div>
                       <p className="text-sm sm:text-base font-black text-amber-300 leading-tight">
                         {currentCoins} <span className="text-xs">枚</span>
@@ -7986,26 +8101,6 @@ function ButsuminStudyMain() {
                       </div>
                     </div>
                   )}
-
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setShowEconomyRulesModal(true);
-                    }}
-                    className="relative z-20 w-full px-3 py-1.5 rounded-xl bg-cyan-950/75 hover:bg-cyan-900/75 border border-cyan-400/50 flex items-center justify-between gap-2 text-left transition active:scale-[0.99] cursor-pointer"
-                  >
-                    <span className="flex items-center gap-1.5 min-w-0">
-                      <HelpCircle className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
-                      <span className="text-[11px] font-extrabold text-cyan-200 truncate">
-                        コインとポイント・お掃除＆体調の仕組み
-                      </span>
-                    </span>
-                    <span className="inline-flex items-center gap-0.5 text-[10px] font-black text-lime-300 shrink-0">
-                      <span>確認する</span>
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    </span>
-                  </button>
                 </div>
               </>
             ) : (
@@ -9897,13 +9992,33 @@ function ButsuminStudyMain() {
 
           {adminSubTab === 'events' && (
             <div className="space-y-3">
-              <form onSubmit={handleStartBonusTime} className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 space-y-2.5 text-xs">
+              <form onSubmit={handleStartBonusTime} className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 space-y-2.5 text-xs overflow-hidden">
                 <h3 className="font-black text-amber-300 flex items-center gap-1.5">
                   <Zap className="w-4 h-4" />
                   <span>ボーナスタイム管理</span>
                 </h3>
+                <div className="grid grid-cols-1 gap-2">
+                  <div className="flex items-center justify-between gap-2 bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 min-w-0">
+                    <label className="text-[11px] font-bold text-slate-300 shrink-0">開始時刻</label>
+                    <input
+                      type="time"
+                      value={bonusStartTimeInput}
+                      onChange={(e) => setBonusStartTimeInput(e.target.value)}
+                      className="min-w-0 max-w-[140px] w-full bg-transparent text-white font-bold tabular-nums text-right focus:outline-none"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-2 bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 min-w-0">
+                    <label className="text-[11px] font-bold text-slate-300 shrink-0">終了時刻</label>
+                    <input
+                      type="time"
+                      value={bonusEndTimeInput}
+                      onChange={(e) => setBonusEndTimeInput(e.target.value)}
+                      className="min-w-0 max-w-[140px] w-full bg-transparent text-white font-bold tabular-nums text-right focus:outline-none"
+                    />
+                  </div>
+                </div>
                 <div className="grid grid-cols-2 gap-2">
-                  <div>
+                  <div className="min-w-0">
                     <label className="block text-[10px] text-slate-400 mb-1">倍率</label>
                     <input
                       type="number"
@@ -9912,24 +10027,24 @@ function ButsuminStudyMain() {
                       max="50"
                       value={bonusMultiplierInput}
                       onChange={(e) => setBonusMultiplierInput(e.target.value)}
-                      className="w-full px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold"
+                      className="w-full min-w-0 box-border px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold"
                     />
                   </div>
-                  <div>
-                    <label className="block text-[10px] text-slate-400 mb-1">時間(分)</label>
+                  <div className="min-w-0">
+                    <label className="block text-[10px] text-slate-400 mb-1">時間(分・時刻未指定時)</label>
                     <input
                       type="number"
                       min="1"
                       max="1440"
                       value={bonusDurationInput}
                       onChange={(e) => setBonusDurationInput(e.target.value)}
-                      className="w-full px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold"
+                      className="w-full min-w-0 box-border px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold"
                     />
                   </div>
                 </div>
                 <div className="flex gap-2">
                   <button type="submit" className="flex-1 py-2 rounded-xl bg-amber-400 text-slate-950 font-black">
-                    発動する
+                    時間帯を設定・発動
                   </button>
                   <button
                     type="button"
@@ -9940,6 +10055,83 @@ function ButsuminStudyMain() {
                   </button>
                 </div>
               </form>
+
+              {/* 定期自動ボーナス（平日朝・土日祝朝）を個別にON/OFF・時間・倍率変更 */}
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 space-y-3 text-xs overflow-hidden">
+                <h3 className="font-black text-lime-300 flex items-center gap-1.5">
+                  <Clock className="w-4 h-4" />
+                  <span>定期自動ボーナス設定（個別変更可）</span>
+                </h3>
+
+                {[
+                  { key: 'weekdayMorning', title: '平日朝ボーナス（月〜金・祝除く）' },
+                  { key: 'weekendMorning', title: '土日祝朝ボーナス（土・日・祝）' }
+                ].map((item) => {
+                  const cfg = appConfig.scheduledBonuses?.[item.key] || DEFAULT_SCHEDULED_BONUSES[item.key];
+                  const updateField = (patch) => {
+                    persistAppConfig({
+                      ...appConfig,
+                      scheduledBonuses: {
+                        ...DEFAULT_SCHEDULED_BONUSES,
+                        ...(appConfig.scheduledBonuses || {}),
+                        [item.key]: { ...cfg, ...patch }
+                      }
+                    });
+                  };
+                  return (
+                    <div key={item.key} className="bg-slate-950/90 border border-slate-800 rounded-xl p-2.5 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-extrabold text-white">{item.title}</span>
+                        <button
+                          type="button"
+                          onClick={() => updateField({ enabled: cfg.enabled === false ? true : false })}
+                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-black border ${
+                            cfg.enabled !== false
+                              ? 'bg-lime-400/20 border-lime-400/60 text-lime-300'
+                              : 'bg-slate-800 border-slate-700 text-slate-400'
+                          }`}
+                        >
+                          {cfg.enabled !== false ? 'ON' : 'OFF'}
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        <div>
+                          <label className="block text-[9px] text-slate-400 mb-0.5">開始</label>
+                          <input
+                            type="time"
+                            value={cfg.startTime}
+                            onChange={(e) => updateField({ startTime: e.target.value })}
+                            className="w-full min-w-0 px-1.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-white font-bold tabular-nums"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[9px] text-slate-400 mb-0.5">終了</label>
+                          <input
+                            type="time"
+                            value={cfg.endTime}
+                            onChange={(e) => updateField({ endTime: e.target.value })}
+                            className="w-full min-w-0 px-1.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-white font-bold tabular-nums"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[9px] text-slate-400 mb-0.5">倍率</label>
+                          <input
+                            type="number"
+                            step="0.1"
+                            min="1.1"
+                            max="50"
+                            value={cfg.multiplier}
+                            onChange={(e) =>
+                              updateField({ multiplier: Math.max(1.1, Math.min(50, parseFloat(e.target.value) || 1.5)) })
+                            }
+                            className="w-full min-w-0 px-1.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-amber-300 font-black text-center"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
 
               <form onSubmit={handlePublishOrUpdateAnnouncement} className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 space-y-2.5 text-xs">
                 <h3 className="font-black text-cyan-300 flex items-center gap-1.5">
