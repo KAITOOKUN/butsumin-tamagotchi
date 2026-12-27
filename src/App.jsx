@@ -8924,7 +8924,19 @@ function ButsuminStudyMain() {
               }`}
             >
               <Heart className="w-3.5 h-3.5" />
-              <span>みんなの勉強 ({studyFeedItems.length})</span>
+              <span>
+                みんなの勉強 (
+                {
+                  studyFeedItems.filter((item) => {
+                    if (meRecord && item.studentId === meRecord.id) {
+                      return meRecord.shareToStudyFeed !== false;
+                    }
+                    const owner = allStudents.find((s) => s.id === item.studentId);
+                    return !owner || owner.shareToStudyFeed !== false;
+                  }).length
+                }
+                )
+              </span>
             </button>
           </div>
 
@@ -8937,7 +8949,7 @@ function ButsuminStudyMain() {
                   <p className="text-[10px] text-slate-400">
                     {meRecord.shareToStudyFeed !== false
                       ? 'ON：学習記録が自動でタイムラインに流れます'
-                      : 'OFF：自分の記録はタイムラインに載りません'}
+                      : 'OFF：自分の記録（過去分含む）は非表示になります'}
                   </p>
                 </div>
                 <button
@@ -8948,7 +8960,7 @@ function ButsuminStudyMain() {
                     showToast(
                       nextVal
                         ? 'みんなの勉強への公開をONにしました'
-                        : 'みんなの勉強への公開をOFFにしました',
+                        : 'みんなの勉強への公開をOFFにしました（過去分も非表示）',
                       'info'
                     );
                   }}
@@ -8962,14 +8974,26 @@ function ButsuminStudyMain() {
                 </button>
               </div>
 
-              {studyFeedItems.length === 0 ? (
-                <div className="bg-slate-900 border border-slate-800 rounded-3xl p-8 text-center space-y-1.5">
-                  <Heart className="w-8 h-8 text-pink-400/50 mx-auto" />
-                  <p className="text-xs font-bold text-slate-300">まだタイムラインに記録がありません</p>
-                  <p className="text-[11px] text-slate-500">勉強を記録すると自動でここに流れます！</p>
-                </div>
-              ) : (
-                studyFeedItems.map((item) => {
+              {(() => {
+                const visibleFeedItems = studyFeedItems.filter((item) => {
+                  if (meRecord && item.studentId === meRecord.id) {
+                    return meRecord.shareToStudyFeed !== false;
+                  }
+                  const owner = allStudents.find((s) => s.id === item.studentId);
+                  return !owner || owner.shareToStudyFeed !== false;
+                });
+
+                if (visibleFeedItems.length === 0) {
+                  return (
+                    <div className="bg-slate-900 border border-slate-800 rounded-3xl p-8 text-center space-y-1.5">
+                      <Heart className="w-8 h-8 text-pink-400/50 mx-auto" />
+                      <p className="text-xs font-bold text-slate-300">まだタイムラインに記録がありません</p>
+                      <p className="text-[11px] text-slate-500">勉強を記録すると自動でここに流れます！</p>
+                    </div>
+                  );
+                }
+
+                return visibleFeedItems.map((item) => {
                   const subjMeta = getSubjectMeta(item.subject);
                   const likedByIds = Array.isArray(item.likedByIds) ? item.likedByIds : [];
                   const isLikedByMe = meRecord && likedByIds.includes(meRecord.id);
@@ -9040,8 +9064,8 @@ function ButsuminStudyMain() {
                       )}
                     </div>
                   );
-                })
-              )}
+                });
+              })()}
             </div>
           ) : (
             <>
