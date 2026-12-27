@@ -927,6 +927,7 @@ const sanitizeStudentRecord = (raw) => {
     equippedStageNumber: raw.equippedStageNumber ?? null,
     isStudying: Boolean(raw.isStudying),
     showOnlineStatus: true,
+    shareToStudyFeed: raw.shareToStudyFeed !== false,
     studyingUpdatedAt: Number(raw.studyingUpdatedAt) || 0,
     evolutionBranch: EVOLUTION_BRANCHES[raw.evolutionBranch] ? raw.evolutionBranch : '',
     evolutionRollSeed: String(raw.evolutionRollSeed || ''),
@@ -3704,7 +3705,11 @@ function ButsuminStudyMain() {
         }
       },
       (err) => {
-        console.error('Firestore appConfig listener error:', err?.code || err?.message || err);
+        if (err?.code === 'permission-denied') {
+          console.warn('Firestore appConfig read denied by rules; continuing in local mode.');
+        } else {
+          console.error('Firestore appConfig listener error:', err?.code || err?.message || err);
+        }
         setCloudSyncStatus('local');
       }
     );
@@ -3723,24 +3728,64 @@ function ButsuminStudyMain() {
 
         setAllStudents((prev) => {
           const nextMap = new Map();
+          const currentActiveId = readActiveStudentId();
 
           // Firestoreのleaderboardに存在する生徒だけを残す（削除済みのローカル残骸を完全除外）
           remoteMap.forEach((rem, id) => {
             const existing = prev.find((s) => s && s.id === id);
-            if (!existing || (rem.updatedAt || 0) >= (existing.updatedAt || 0)) {
-              // 既存データがある場合、leaderboard側に組・番号・本名がない時はローカル値を守る
-              const safeRem = {
-                ...rem,
-                classNum: rem.classNum || existing?.classNum || '1組',
-                studentNumber: rem.studentNumber || existing?.studentNumber || '1',
-                fullName: rem.fullName || existing?.fullName || ''
-              };
-              const merged = sanitizeStudentRecord({ ...existing, ...safeRem, id });
+            if (!existing) {
+              const merged = sanitizeStudentRecord({ ...rem, id });
               if (merged) nextMap.set(id, merged);
-            } else {
-              nextMap.set(id, existing);
+              return;
             }
+
+            // leaderboard側に含まれない個人詳細データ（コイン・連続日数・目標・履歴・お世話状態等）は
+            // 既存のローカル / studentsコレクション側の値を常に優先して保護する
+            const safeMerged = {
+              ...rem,
+              ...existing,
+              id,
+              grade: rem.grade || existing.grade || '高1',
+              classNum: rem.classNum || existing.classNum || '1組',
+              studentNumber: rem.studentNumber || existing.studentNumber || '1',
+              fullName: rem.fullName || existing.fullName || '',
+              nickname: (rem.updatedAt || 0) >= (existing.updatedAt || 0) ? (rem.nickname || existing.nickname) : (existing.nickname || rem.nickname),
+              transferCode: rem.transferCode || existing.transferCode || '',
+              totalPoints: Math.max(Number(existing.totalPoints) || 0, Number(rem.totalPoints) || 0),
+              weeklyPoints: Math.max(Number(existing.weeklyPoints) || 0, Number(rem.weeklyPoints) || 0),
+              monthlyPoints: Math.max(Number(existing.monthlyPoints) || 0, Number(rem.monthlyPoints) || 0),
+              fiscalYearPoints: Math.max(Number(existing.fiscalYearPoints) || 0, Number(rem.fiscalYearPoints) || 0),
+              totalMinutes: Math.max(Number(existing.totalMinutes) || 0, Number(rem.totalMinutes) || 0),
+              level: Math.max(Number(existing.level) || 1, Number(rem.level) || 1),
+              stageNumber: Math.max(Number(existing.stageNumber) || 1, Number(rem.stageNumber) || 1),
+              highestStage: Math.max(Number(existing.highestStage) || 1, Number(rem.highestStage) || 1),
+              coins: existing.coins,
+              totalCoinsEarned: existing.totalCoinsEarned,
+              feedCount: existing.feedCount,
+              fullness: existing.fullness,
+              todayMinutes: existing.todayMinutes,
+              streakDays: existing.streakDays,
+              longestStreakDays: existing.longestStreakDays,
+              customStreakGoalMinutes: existing.customStreakGoalMinutes,
+              lastStudyDate: existing.lastStudyDate,
+              lastStreakAchievedDate: existing.lastStreakAchievedDate,
+              poopCleanedDate: existing.poopCleanedDate,
+              revivedDate: existing.revivedDate,
+              lastLoginBonusDate: existing.lastLoginBonusDate,
+              loginBonusCycleDay: existing.loginBonusCycleDay,
+              studyLogs: existing.studyLogs,
+              dailyMinutesMap: existing.dailyMinutesMap,
+              updatedAt: Math.max(Number(existing.updatedAt) || 0, Number(rem.updatedAt) || 0)
+            };
+            const merged = sanitizeStudentRecord(safeMerged);
+            if (merged) nextMap.set(id, merged);
           });
+
+          // 一時的な空スナップショットや遅延で自分のレコードが落ちた場合はローカルを保持
+          if (currentActiveId && !nextMap.has(currentActiveId)) {
+            const existingMe = prev.find((s) => s && s.id === currentActiveId && s.nickname);
+            if (existingMe) nextMap.set(currentActiveId, existingMe);
+          }
 
           const nextList = Array.from(nextMap.values());
           allStudentsRef.current = nextList;
@@ -3947,6 +3992,7 @@ function ButsuminStudyMain() {
   const [editTargetSchool, setEditTargetSchool] = useState('');
   const [editMonthlyGoal, setEditMonthlyGoal] = useState('');
   const [editShowOnlineStatus, setEditShowOnlineStatus] = useState(true);
+  const [editShareToStudyFeed, setEditShareToStudyFeed] = useState(true);
 
   // 新年度クラス・出席番号 変更要求モーダル
   const [promptClassNum, setPromptClassNum] = useState('1組');
@@ -4016,6 +4062,35 @@ function ButsuminStudyMain() {
   // ランキングフィルター
   const [rankingPeriod, setRankingPeriod] = useState('weekly');
   const [rankingGradeFilter, setRankingGradeFilter] = useState('all');
+  const [rankingSubTab, setRankingSubTab] = useState('ranking'); // 'ranking' | 'timeline'
+  const [studyFeedItems, setStudyFeedItems] = useState([]);
+
+  // みんなの勉強タイムライン（Firestore: studyFeed）をリアルタイム購読
+  useEffect(() => {
+    if (!firebaseDb || !authUid) return;
+    const unsubFeed = onSnapshot(
+      collection(firebaseDb, 'studyFeed'),
+      (snapshot) => {
+        const items = [];
+        snapshot.forEach((docSnap) => {
+          const d = docSnap.data();
+          if (d && d.nickname) {
+            items.push({
+              ...d,
+              id: docSnap.id,
+              likedByIds: Array.isArray(d.likedByIds) ? d.likedByIds : []
+            });
+          }
+        });
+        items.sort((a, b) => (Number(b.timestamp) || 0) - (Number(a.timestamp) || 0));
+        setStudyFeedItems(items.slice(0, 60));
+      },
+      (err) => {
+        console.warn('Firestore studyFeed listener error:', err);
+      }
+    );
+    return () => unsubFeed();
+  }, [authUid]);
 
   // モーダル・通知・キャラクタータップ反応
   const [toastMessage, setToastMessage] = useState(null);
@@ -4023,6 +4098,10 @@ function ButsuminStudyMain() {
   const loginBonusCheckedRef = useRef('');
   const [showReduceModal, setShowReduceModal] = useState(false);
   const [customReduceMins, setCustomReduceMins] = useState('30');
+  const [showManualAddModal, setShowManualAddModal] = useState(false);
+  const [manualAddHours, setManualAddHours] = useState('0');
+  const [manualAddMins, setManualAddMins] = useState('30');
+  const [manualAddSubject, setManualAddSubject] = useState('');
   const [selectedDexStageNum, setSelectedDexStageNum] = useState(null);
   const [pendingEvolutionQueue, setPendingEvolutionQueue] = useState([]);
   const [activeEvolutionQueue, setActiveEvolutionQueue] = useState([]);
@@ -4065,6 +4144,36 @@ function ButsuminStudyMain() {
   const showToast = useCallback((text, type = 'info') => {
     setToastMessage({ text, type });
   }, []);
+
+  // タイムラインの投稿にいいね（ハート）を付与・解除
+  const handleToggleLikeFeedItem = useCallback(
+    async (item) => {
+      if (!meRecord || !item?.id) return;
+      const alreadyLiked = (item.likedByIds || []).includes(meRecord.id);
+      const nextLikedByIds = alreadyLiked
+        ? (item.likedByIds || []).filter((id) => id !== meRecord.id)
+        : [...(item.likedByIds || []), meRecord.id];
+
+      // 楽観的UI更新
+      setStudyFeedItems((prev) =>
+        prev.map((it) => (it.id === item.id ? { ...it, likedByIds: nextLikedByIds } : it))
+      );
+
+      if (firebaseDb) {
+        try {
+          await setDoc(
+            doc(firebaseDb, 'studyFeed', item.id),
+            { likedByIds: nextLikedByIds },
+            { merge: true }
+          );
+        } catch (err) {
+          console.warn('Firestore like toggle error:', err);
+          showToast('いいねの同期に失敗しました', 'error');
+        }
+      }
+    },
+    [meRecord, showToast]
+  );
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -5559,6 +5668,7 @@ function ButsuminStudyMain() {
     setEditTargetSchool(meRecord.targetSchool || '');
     setEditMonthlyGoal(meRecord.monthlyGoal || '');
     setEditShowOnlineStatus(meRecord.showOnlineStatus !== false);
+    setEditShareToStudyFeed(meRecord.shareToStudyFeed !== false);
     setShowProfileModal(true);
   };
 
@@ -5578,7 +5688,8 @@ function ButsuminStudyMain() {
       nickname: editNickname.trim(),
       targetSchool: editTargetSchool.trim(),
       monthlyGoal: editMonthlyGoal.trim(),
-      showOnlineStatus: true
+      showOnlineStatus: true,
+      shareToStudyFeed: Boolean(editShareToStudyFeed)
     });
     setShowProfileModal(false);
     showToast('プロフィールを更新しました', 'success');
@@ -5832,6 +5943,28 @@ function ButsuminStudyMain() {
       const nextDailyMap = { ...(meRecord.dailyMinutesMap || {}) };
       nextDailyMap[todayKey] = (nextDailyMap[todayKey] || 0) + safeMins;
 
+      // スタディプラス風タイムライン（studyFeed）へ自動投稿（公開ONのときのみ）
+      if (firebaseDb && meRecord.shareToStudyFeed !== false) {
+        const feedPayload = {
+          id: newLog.id,
+          studentId: meRecord.id,
+          grade: meRecord.grade || '高1',
+          nickname: meRecord.nickname || 'たまみん',
+          stageNumber: nextProg.currentStage.stageNumber,
+          equippedSecretId: meRecord.equippedSecretId || '',
+          subject: selectedSubject || '',
+          minutes: safeMins,
+          points: gainedPoints,
+          comment: '',
+          timestamp: newLog.timestamp,
+          dateKey: todayKey,
+          likedByIds: []
+        };
+        setDoc(doc(firebaseDb, 'studyFeed', newLog.id), feedPayload, { merge: true }).catch((err) => {
+          console.warn('Firestore studyFeed post error:', err);
+        });
+      }
+
       upsertStudent(meRecord.id, {
         totalPoints: newTotalPoints,
         weeklyPoints: newWeeklyPoints,
@@ -5977,6 +6110,46 @@ function ButsuminStudyMain() {
 
     return () => clearInterval(interval);
   }, [isRunning, timerMode, targetMinutes, cancelTimerOver12Hours, handleStopAndRecord]);
+
+  // ==========================================
+  // 16-2. タイマー忘れ対策：手動で勉強時間を追加（1日上限12時間＝720分）
+  // ==========================================
+  const handleManualAddStudyMinutes = (e) => {
+    if (e) e.preventDefault();
+    if (!meRecord) return;
+
+    const addMins = Math.max(0, (parseInt(manualAddHours, 10) || 0) * 60 + (parseInt(manualAddMins, 10) || 0));
+    if (addMins <= 0) {
+      showToast('1分以上の時間を入力してください', 'error');
+      return;
+    }
+
+    const todayKey = getDateKey(0);
+    const prevTodayMins = meRecord.lastStudyDate === todayKey ? meRecord.todayMinutes || 0 : 0;
+    const DAILY_MAX_MINS = 12 * 60; // 1日12時間上限
+    const remainingCap = Math.max(0, DAILY_MAX_MINS - prevTodayMins);
+
+    if (remainingCap <= 0) {
+      showToast('本日の学習時間がすでに上限の12時間に達しています', 'error');
+      return;
+    }
+    if (addMins > remainingCap) {
+      showToast(`1日12時間（720分）まで追加できます。本日の残り追加可能枠は ${remainingCap}分 です`, 'error');
+      return;
+    }
+
+    const prevSubj = selectedSubject;
+    if (manualAddSubject !== prevSubj) {
+      setSelectedSubject(manualAddSubject);
+    }
+
+    // 記録処理を実行
+    commitTimerStudyMinutes({ earnedMins: addMins, sourceMode: 'manual', isCountdownFinish: false });
+    setShowManualAddModal(false);
+    setManualAddHours('0');
+    setManualAddMins('30');
+    showToast(`手動で ${formatMinutes(addMins)} の学習を追加しました！`, 'success');
+  };
 
   // ==========================================
   // 17. 寝落ち対策：減算専用ツール
@@ -6561,14 +6734,19 @@ function ButsuminStudyMain() {
       return hay.includes(q);
     });
     return list.sort((a, b) => {
+      if (adminSortBy === 'loginDesc') {
+        const aLogin = Number(a.updatedAt) || Number(a.studyingUpdatedAt) || parseDateKeyToLocalMiddayMs(a.lastLoginBonusDate) || 0;
+        const bLogin = Number(b.updatedAt) || Number(b.studyingUpdatedAt) || parseDateKeyToLocalMiddayMs(b.lastLoginBonusDate) || 0;
+        return bLogin - aLogin;
+      }
       if (adminSortBy === 'registeredDesc') return getStudentRegisteredTimestamp(b) - getStudentRegisteredTimestamp(a);
       if (adminSortBy === 'registeredAsc') return getStudentRegisteredTimestamp(a) - getStudentRegisteredTimestamp(b);
-      if (adminSortBy === 'points') return (b.totalPoints || 0) - (a.totalPoints || 0);
       if (adminSortBy === 'fiscalYear') {
         const aF = a.lastFiscalYearKey === currentFiscalYearKey ? a.fiscalYearPoints || 0 : 0;
         const bF = b.lastFiscalYearKey === currentFiscalYearKey ? b.fiscalYearPoints || 0 : 0;
         return bF - aF;
       }
+      if (adminSortBy === 'points') return (b.totalPoints || 0) - (a.totalPoints || 0);
       if (adminSortBy === 'minutes') return (b.totalMinutes || 0) - (a.totalMinutes || 0);
       const gDiff = (a.grade || '').localeCompare(b.grade || '', 'ja');
       if (gDiff !== 0) return gDiff;
@@ -8085,15 +8263,29 @@ function ButsuminStudyMain() {
               )}
 
               {elapsedSeconds === 0 && (
-                <button
-                  type="button"
-                  onClick={() => setShowReduceModal(true)}
-                  className="px-3 py-3 rounded-2xl bg-slate-800/90 hover:bg-slate-800 border border-slate-700 text-slate-300 text-xs font-bold flex items-center gap-1 shrink-0 transition"
-                  title="止め忘れて寝落ちした時間を差し引く"
-                >
-                  <MinusCircle className="w-4 h-4 text-rose-400" />
-                  <span>寝落ち減算</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setManualAddSubject(selectedSubject || '');
+                      setShowManualAddModal(true);
+                    }}
+                    className="px-2.5 py-3 rounded-2xl bg-cyan-950/80 hover:bg-cyan-900 border border-cyan-500/40 text-cyan-200 text-xs font-bold flex items-center gap-1 shrink-0 transition"
+                    title="タイマーを押し忘れた分を手動で追加（1日最大12時間）"
+                  >
+                    <Plus className="w-4 h-4 text-cyan-300" />
+                    <span>手動追加</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowReduceModal(true)}
+                    className="px-2.5 py-3 rounded-2xl bg-slate-800/90 hover:bg-slate-800 border border-slate-700 text-slate-300 text-xs font-bold flex items-center gap-1 shrink-0 transition"
+                    title="止め忘れて寝落ちした時間を差し引く"
+                  >
+                    <MinusCircle className="w-4 h-4 text-rose-400" />
+                    <span>寝落ち減算</span>
+                  </button>
+                </>
               )}
             </div>
           </section>
@@ -8670,10 +8862,157 @@ function ButsuminStudyMain() {
       )}
 
       {/* ==========================================
-          TAB 4: リアルタイムポイントランキング
+          TAB 4: リアルタイムポイントランキング & みんなの勉強（いいね）
          ========================================== */}
       {activeTab === 'ranking' && (
         <main className="flex-1 min-h-0 overflow-y-auto w-full px-2.5 pt-3 pb-4 space-y-3">
+          {/* サブタブ切り替え：ランキング / みんなの勉強 */}
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-900 border border-slate-800">
+            <button
+              type="button"
+              onClick={() => setRankingSubTab('ranking')}
+              className={`py-2 rounded-xl text-xs font-extrabold transition flex items-center justify-center gap-1.5 ${
+                rankingSubTab === 'ranking'
+                  ? 'bg-blue-600 text-white shadow'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Trophy className="w-3.5 h-3.5 text-amber-300" />
+              <span>ランキング</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setRankingSubTab('timeline')}
+              className={`py-2 rounded-xl text-xs font-extrabold transition flex items-center justify-center gap-1.5 ${
+                rankingSubTab === 'timeline'
+                  ? 'bg-pink-500 text-white shadow'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Heart className="w-3.5 h-3.5" />
+              <span>みんなの勉強 ({studyFeedItems.length})</span>
+            </button>
+          </div>
+
+          {rankingSubTab === 'timeline' ? (
+            <div className="space-y-2.5">
+              {/* みんなの勉強欄への公開ON/OFFトグル */}
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-xs font-extrabold text-white">自分の記録をみんなの勉強に載せる</p>
+                  <p className="text-[10px] text-slate-400">
+                    {meRecord.shareToStudyFeed !== false
+                      ? 'ON：学習記録が自動でタイムラインに流れます'
+                      : 'OFF：自分の記録はタイムラインに載りません'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextVal = !(meRecord.shareToStudyFeed !== false);
+                    upsertStudent(meRecord.id, { shareToStudyFeed: nextVal });
+                    showToast(
+                      nextVal
+                        ? 'みんなの勉強への公開をONにしました'
+                        : 'みんなの勉強への公開をOFFにしました',
+                      'info'
+                    );
+                  }}
+                  className={`px-3 py-1.5 rounded-full text-[11px] font-black border shrink-0 transition ${
+                    meRecord.shareToStudyFeed !== false
+                      ? 'bg-pink-500/20 border-pink-400/60 text-pink-200'
+                      : 'bg-slate-950 border-slate-700 text-slate-400'
+                  }`}
+                >
+                  {meRecord.shareToStudyFeed !== false ? '公開 ON' : '非公開 OFF'}
+                </button>
+              </div>
+
+              {studyFeedItems.length === 0 ? (
+                <div className="bg-slate-900 border border-slate-800 rounded-3xl p-8 text-center space-y-1.5">
+                  <Heart className="w-8 h-8 text-pink-400/50 mx-auto" />
+                  <p className="text-xs font-bold text-slate-300">まだタイムラインに記録がありません</p>
+                  <p className="text-[11px] text-slate-500">勉強を記録すると自動でここに流れます！</p>
+                </div>
+              ) : (
+                studyFeedItems.map((item) => {
+                  const subjMeta = getSubjectMeta(item.subject);
+                  const likedByIds = Array.isArray(item.likedByIds) ? item.likedByIds : [];
+                  const isLikedByMe = meRecord && likedByIds.includes(meRecord.id);
+                  const feedStage = stageMap.get(Number(item.stageNumber) || 1) || resolvedStages[0];
+                  const feedSecret =
+                    item.equippedSecretId
+                      ? allSecretCharacters.find((sc) => sc.id === item.equippedSecretId) || null
+                      : null;
+
+                  return (
+                    <div
+                      key={item.id}
+                      className="bg-slate-900 border border-slate-800 rounded-3xl p-3.5 space-y-2.5 shadow"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <ButsuminArt
+                            stageNumber={feedStage.stageNumber}
+                            size={40}
+                            animate={false}
+                            customImageUrl={feedStage.customImageUrl || null}
+                            equippedSecret={feedSecret}
+                          />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="px-1.5 py-0.5 rounded bg-slate-800 text-blue-300 text-[10px] font-bold shrink-0">
+                                {item.grade || '高1'}
+                              </span>
+                              <p className="text-xs font-black text-white truncate">{item.nickname}</p>
+                            </div>
+                            <p className="text-[10px] text-slate-400 mt-0.5">
+                              {formatDateTimeJp(item.timestamp)}
+                            </p>
+                          </div>
+                        </div>
+                        <span className={`px-2 py-0.5 rounded-lg border text-[10px] font-extrabold shrink-0 ${subjMeta.badge}`}>
+                          {subjMeta.label}
+                        </span>
+                      </div>
+
+                      <div className="bg-slate-950/80 border border-slate-800 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2">
+                        <span className="text-sm font-black text-white">
+                          {formatMinutes(item.minutes)} 勉強しました！
+                        </span>
+                        <span className="text-xs font-black text-lime-400 shrink-0">
+                          +{formatPoints(item.points)} pt
+                        </span>
+                      </div>
+
+                      {item.comment && (
+                        <p className="text-xs text-slate-200 leading-relaxed whitespace-pre-wrap px-1">
+                          {item.comment}
+                        </p>
+                      )}
+
+                      <div className="flex items-center justify-end pt-0.5">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleLikeFeedItem(item)}
+                          className={`px-3.5 py-1.5 rounded-full border text-xs font-black flex items-center gap-1.5 transition active:scale-95 ${
+                            isLikedByMe
+                              ? 'bg-pink-500/20 border-pink-400/60 text-pink-300'
+                              : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-pink-300 hover:border-pink-400/40'
+                          }`}
+                        >
+                          <Heart className={`w-3.5 h-3.5 ${isLikedByMe ? 'fill-pink-400 text-pink-400' : ''}`} />
+                          <span>いいね</span>
+                          <span className="font-mono">{likedByIds.length}</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          ) : (
+            <>
           <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-slate-900 border border-slate-800">
             {[
               { id: 'weekly', label: '週間', sub: '今週' },
@@ -8818,582 +9157,120 @@ function ButsuminStudyMain() {
               </div>
             )}
           </div>
+            </>
+          )}
         </main>
       )}
 
       {/* ==========================================
-          管理者ダッシュボード（パスワード: 092044 / 全8タブ構成）
+          TAB 5: 管理者ダッシュボード（isAdmin）
          ========================================== */}
-      {activeTab === 'admin' && isAdmin && (
-        <main className="flex-1 min-h-0 overflow-y-auto w-full px-2.5 pt-3 pb-4 space-y-3.5">
-          <div className="rounded-3xl bg-rose-950/40 border border-rose-500/40 p-4 space-y-3">
+      {isAdmin && activeTab === 'admin' && (
+        <main className="flex-1 min-h-0 overflow-y-auto w-full px-2.5 pt-3 pb-4 space-y-3">
+          <div className="bg-gradient-to-r from-rose-950/90 via-slate-900 to-slate-900 border border-rose-500/40 rounded-3xl p-3.5 shadow-xl space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <div>
-                <h2 className="text-base font-extrabold text-rose-200 flex items-center gap-2">
-                  <Unlock className="w-4 h-4 text-rose-400" />
-                  <span>管理者ダッシュボード ({currentFiscalYear}年度)</span>
+              <div className="min-w-0">
+                <h2 className="text-sm sm:text-base font-black text-white flex items-center gap-1.5">
+                  <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0" />
+                  <span>管理者ダッシュボード</span>
                 </h2>
-                <p className="text-[11px] text-rose-300/80 mt-0.5">
-                  生徒全項目・体調画像・シークレット・お知らせ・ボーナス・おやつ・30形態を管理
+                <p className="text-[10px] text-rose-200/80 mt-0.5">
+                  登録生徒 {allStudents.length}名 • 未読意見 {unreadFeedbackCount}件
                 </p>
               </div>
-              <button
-                onClick={() => {
-                  setIsAdmin(false);
-                  setActiveTab('timer');
-                  showToast('管理者モードを終了しました', 'info');
-                }}
-                className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-slate-300 shrink-0"
-              >
-                ログアウト
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setIsSignageMode(true)}
+                  className="px-2.5 py-1.5 rounded-xl bg-blue-600/80 hover:bg-blue-600 text-white text-[10px] font-black transition"
+                >
+                  サイネージ
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsAdmin(false);
+                    setActiveTab('timer');
+                    showToast('管理者モードからログアウトしました', 'info');
+                  }}
+                  className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[10px] font-bold"
+                >
+                  ログアウト
+                </button>
+              </div>
             </div>
 
-            <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-slate-950 border border-slate-800 text-[10px] font-extrabold">
-              <button
-                onClick={() => setAdminSubTab('students')}
-                className={`py-2 px-1 rounded-xl transition flex items-center justify-center gap-1 ${
-                  adminSubTab === 'students' ? 'bg-blue-600 text-white shadow' : 'text-slate-400'
-                }`}
-              >
-                <Users className="w-3 h-3" />
-                <span>生徒管理</span>
-              </button>
-
-              <button
-                onClick={() => setAdminSubTab('conditions')}
-                className={`py-2 px-1 rounded-xl transition flex items-center justify-center gap-1 ${
-                  adminSubTab === 'conditions' ? 'bg-purple-500 text-white shadow' : 'text-slate-400'
-                }`}
-              >
-                <Ghost className="w-3 h-3" />
-                <span>体調・画像</span>
-              </button>
-
-              <button
-                onClick={() => setAdminSubTab('secrets')}
-                className={`py-2 px-1 rounded-xl transition flex items-center justify-center gap-1 ${
-                  adminSubTab === 'secrets' ? 'bg-amber-400 text-slate-950 shadow' : 'text-slate-400'
-                }`}
-              >
-                <Crown className="w-3 h-3" />
-                <span>シークレット</span>
-              </button>
-
-              <button
-                onClick={() => setAdminSubTab('notices')}
-                className={`py-2 px-1 rounded-xl transition flex items-center justify-center gap-1 ${
-                  adminSubTab === 'notices' ? 'bg-sky-400 text-slate-950 shadow' : 'text-slate-400'
-                }`}
-              >
-                <Megaphone className="w-3 h-3" />
-                <span>お知らせ</span>
-              </button>
-
-              <button
-                onClick={() => setAdminSubTab('economy')}
-                className={`py-2 px-1 rounded-xl transition flex items-center justify-center gap-1 ${
-                  adminSubTab === 'economy' ? 'bg-orange-400 text-slate-950 shadow' : 'text-slate-400'
-                }`}
-              >
-                <Zap className="w-3 h-3" />
-                <span>ボーナス</span>
-              </button>
-
-              <button
-                onClick={() => setAdminSubTab('foods')}
-                className={`py-2 px-1 rounded-xl transition flex items-center justify-center gap-1 ${
-                  adminSubTab === 'foods' ? 'bg-pink-500 text-white shadow' : 'text-slate-400'
-                }`}
-              >
-                <Utensils className="w-3 h-3" />
-                <span>おやつ</span>
-              </button>
-
-              <button
-                onClick={() => setAdminSubTab('stages')}
-                className={`py-2 px-1 rounded-xl transition flex items-center justify-center gap-1 ${
-                  adminSubTab === 'stages' ? 'bg-lime-400 text-slate-950 shadow' : 'text-slate-400'
-                }`}
-              >
-                <ImageIcon className="w-3 h-3" />
-                <span>30形態</span>
-              </button>
-
-              <button
-                onClick={() => setAdminSubTab('messages')}
-                className={`py-2 px-1 rounded-xl transition flex items-center justify-center gap-1 ${
-                  adminSubTab === 'messages' ? 'bg-cyan-400 text-slate-950 shadow' : 'text-slate-400'
-                }`}
-              >
-                <MessageCircleHeart className="w-3 h-3" />
-                <span>労い言葉</span>
-              </button>
-
-              <button
-                onClick={() => setAdminSubTab('feedbacks')}
-                className={`col-span-4 py-2 px-2 rounded-xl transition flex items-center justify-center gap-1.5 relative ${
-                  adminSubTab === 'feedbacks' ? 'bg-amber-400 text-slate-950 shadow' : 'text-amber-300 bg-slate-900/70'
-                }`}
-              >
-                <MessageCircleHeart className="w-3.5 h-3.5" />
-                <span>意見箱（管理者のみ閲覧）</span>
-                {unreadFeedbackCount > 0 && (
-                  <span className="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[9px] font-black leading-none">
-                    未読 {unreadFeedbackCount}
-                  </span>
-                )}
-              </button>
+            <div className="grid grid-cols-4 gap-1 bg-slate-950 p-1 rounded-2xl border border-slate-800 text-[10px] font-extrabold">
+              {[
+                { id: 'students', label: '生徒管理' },
+                { id: 'stages', label: '30形態' },
+                { id: 'condition', label: '体調・画像' },
+                { id: 'secrets', label: 'シークレット' },
+                { id: 'foods', label: 'おやつ店' },
+                { id: 'events', label: 'イベント' },
+                { id: 'economy', label: '配分' },
+                { id: 'feedback', label: `意見(${unreadFeedbackCount})` }
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setAdminSubTab(tab.id)}
+                  className={`py-2 px-1 rounded-xl transition ${
+                    adminSubTab === tab.id ? 'bg-rose-500 text-white shadow' : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
             </div>
           </div>
 
           {storageErrorAlert && (
-            <div className="p-3 rounded-2xl bg-rose-950/80 border border-rose-500/50 text-rose-200 text-xs font-bold flex items-start gap-2">
-              <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+            <div className="p-2.5 rounded-2xl bg-rose-950/70 border border-rose-500/50 text-[11px] font-bold text-rose-200 flex items-center justify-between gap-2">
               <span>{storageErrorAlert}</span>
+              <button type="button" onClick={() => setStorageErrorAlert('')} className="text-rose-300">
+                <X className="w-3.5 h-3.5" />
+              </button>
             </div>
           )}
 
-          {/* ADMIN SUBTAB: 体調・放置状態 */}
-          {adminSubTab === 'conditions' && (
-            <div className="space-y-3">
-              {meRecord && (
-                <div className="bg-slate-900 border-2 border-lime-400/50 rounded-3xl p-4 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-black text-lime-300 flex items-center gap-1.5">
-                      <HeartHandshake className="w-4 h-4 text-lime-400" />
-                      <span>表示中の生徒（{meRecord.nickname}）の状態を即時テスト</span>
-                    </span>
-                    <span className="px-2 py-0.5 rounded-full bg-slate-950 border border-slate-700 text-[10px] font-black text-amber-300">
-                      {careStatus.condition === 'ghost'
-                        ? appConfig.conditionOverrides.ghostName
-                        : careStatus.condition === 'sick'
-                        ? appConfig.conditionOverrides.sickName
-                        : '元気'}
-                      {careStatus.hasPoop ? ' ＋ うんち' : ''}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-4 gap-1.5 text-[10px] font-extrabold">
-                    <button
-                      type="button"
-                      onClick={() => handleQuickSimulateCurrentStudent('healthy')}
-                      className="py-2 px-1 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200"
-                    >
-                      元気(0日)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleQuickSimulateCurrentStudent('poop')}
-                      className="py-2 px-1 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200"
-                    >
-                      うんち(2日)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleQuickSimulateCurrentStudent('sick')}
-                      className="py-2 px-1 rounded-xl bg-blue-500/20 hover:bg-blue-500/30 border border-blue-400/40 text-blue-200"
-                    >
-                      風邪+💩(4日)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleQuickSimulateCurrentStudent('ghost')}
-                      className="py-2 px-1 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 border border-purple-400/40 text-purple-200"
-                    >
-                      おばけ+💩(6日)
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              <div className="bg-slate-900 border-2 border-purple-400/50 rounded-3xl p-4 space-y-2">
-                <h3 className="text-sm font-black text-purple-300 flex items-center gap-1.5">
-                  <Ghost className="w-4 h-4 text-purple-400" />
-                  <span>放置変化（うんち・風邪・おばけぶつみん）画像設定</span>
-                </h3>
-                <p className="text-[11px] text-slate-300 leading-relaxed">
-                  2日自習しないと「うんち」、そのまま2日放置（計4日）で「風邪ぶつみん」、さらに2日放置（計6日）で「おばけぶつみん」になります。
-                </p>
-              </div>
-
-              <div className="bg-slate-900 border border-amber-400/40 rounded-3xl p-4 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-black text-amber-300">① うんち（2日未自習で出現）</span>
-                  {appConfig.conditionOverrides.poopImageUrl && (
-                    <button
-                      type="button"
-                      onClick={() => handleUpdateConditionOverrideField('poopImageUrl', '')}
-                      className="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 text-[10px] font-bold"
-                    >
-                      標準イラストに戻す
-                    </button>
-                  )}
-                </div>
-                <div className="flex items-center gap-3.5 bg-slate-950/80 border border-slate-800 rounded-2xl p-3">
-                  <PoopArt customImageUrl={appConfig.conditionOverrides.poopImageUrl} size={64} />
-                  <div className="flex-1 min-w-0 space-y-1.5">
-                    <label className="px-3 py-1.5 rounded-xl bg-amber-400 hover:brightness-105 text-slate-950 text-[11px] font-black cursor-pointer inline-flex items-center gap-1">
-                      <ImageIcon className="w-3.5 h-3.5" />
-                      <span>{uploadingCondKey === 'poopImageUrl' ? '処理中...' : 'うんち画像をアップロード'}</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={(e) => {
-                          const f = e.target.files?.[0];
-                          if (f) handleUploadConditionImage('poopImageUrl', f, 'うんち');
-                          e.target.value = '';
-                        }}
-                      />
-                    </label>
-                  </div>
-                </div>
-              </div>
-
-              <div className="bg-slate-900 border border-blue-400/40 rounded-3xl p-4 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-black text-blue-300">② 風邪ぶつみん（計4日未自習）</span>
-                  {appConfig.conditionOverrides.sickImageUrl && (
-                    <button
-                      type="button"
-                      onClick={() => handleUpdateConditionOverrideField('sickImageUrl', '')}
-                      className="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 text-[10px] font-bold"
-                    >
-                      標準イラストに戻す
-                    </button>
-                  )}
-                </div>
-                <div className="flex items-center gap-3.5 bg-slate-950/80 border border-slate-800 rounded-2xl p-3">
-                  <SickButsuminArt customImageUrl={appConfig.conditionOverrides.sickImageUrl} size={68} />
-                  <div className="flex-1 min-w-0 space-y-2">
-                    <input
-                      type="text"
-                      value={appConfig.conditionOverrides.sickName}
-                      onChange={(e) => handleUpdateConditionOverrideField('sickName', e.target.value)}
-                      placeholder="表示名（例：風邪ぶつみん）"
-                      maxLength={24}
-                      className="w-full px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-extrabold text-white"
-                    />
-                    <label className="px-3 py-1.5 rounded-xl bg-blue-400 hover:brightness-105 text-slate-950 text-[11px] font-black cursor-pointer inline-flex items-center gap-1">
-                      <ImageIcon className="w-3.5 h-3.5" />
-                      <span>{uploadingCondKey === 'sickImageUrl' ? '処理中...' : '風邪画像をアップロード'}</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={(e) => {
-                          const f = e.target.files?.[0];
-                          if (f) handleUploadConditionImage('sickImageUrl', f, '風邪ぶつみん');
-                          e.target.value = '';
-                        }}
-                      />
-                    </label>
-                  </div>
-                </div>
-              </div>
-
-              <div className="bg-slate-900 border border-purple-400/40 rounded-3xl p-4 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-black text-purple-300">③ おばけぶつみん（計6日未自習）</span>
-                  {appConfig.conditionOverrides.ghostImageUrl && (
-                    <button
-                      type="button"
-                      onClick={() => handleUpdateConditionOverrideField('ghostImageUrl', '')}
-                      className="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 text-[10px] font-bold"
-                    >
-                      標準イラストに戻す
-                    </button>
-                  )}
-                </div>
-                <div className="flex items-center gap-3.5 bg-slate-950/80 border border-slate-800 rounded-2xl p-3">
-                  <GhostButsuminArt customImageUrl={appConfig.conditionOverrides.ghostImageUrl} size={68} />
-                  <div className="flex-1 min-w-0 space-y-2">
-                    <input
-                      type="text"
-                      value={appConfig.conditionOverrides.ghostName}
-                      onChange={(e) => handleUpdateConditionOverrideField('ghostName', e.target.value)}
-                      placeholder="表示名（例：おばけぶつみん）"
-                      maxLength={24}
-                      className="w-full px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-extrabold text-white"
-                    />
-                    <label className="px-3 py-1.5 rounded-xl bg-purple-400 hover:brightness-105 text-slate-950 text-[11px] font-black cursor-pointer inline-flex items-center gap-1">
-                      <ImageIcon className="w-3.5 h-3.5" />
-                      <span>{uploadingCondKey === 'ghostImageUrl' ? '処理中...' : 'おばけ画像をアップロード'}</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={(e) => {
-                          const f = e.target.files?.[0];
-                          if (f) handleUploadConditionImage('ghostImageUrl', f, 'おばけぶつみん');
-                          e.target.value = '';
-                        }}
-                      />
-                    </label>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* ADMIN SUBTAB: シークレットキャラ設定 */}
-          {adminSubTab === 'secrets' && (
-            <div className="space-y-3">
-              <div className="bg-slate-900 border-2 border-amber-400/50 rounded-3xl p-4 space-y-2.5">
-                <h3 className="text-sm font-black text-amber-300 flex items-center gap-1.5">
-                  <Crown className="w-4 h-4 text-amber-400" />
-                  <span>イベント限定・シークレットキャラ管理</span>
-                </h3>
-                <button
-                  type="button"
-                  onClick={handleAddSecretCharacter}
-                  className="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 font-black text-xs shadow-lg hover:brightness-105 flex items-center justify-center gap-1.5"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>新しいシークレットキャラを追加する</span>
-                </button>
-              </div>
-
-              {allSecretCharacters.length === 0 ? (
-                <div className="bg-slate-900 border border-slate-800 rounded-3xl p-8 text-center text-xs text-slate-400">
-                  シークレットキャラがまだ登録されていません。上のボタンから追加できます。
-                </div>
-              ) : (
-                allSecretCharacters.map((sc, idx) => (
-                  <div
-                    key={sc.id}
-                    className={`bg-slate-900 border-2 rounded-3xl p-4 space-y-3 ${
-                      sc.isActive !== false ? 'border-amber-400/45' : 'border-slate-800 opacity-75'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
-                      <div className="flex items-center gap-1.5">
-                        <span className="px-2 py-0.5 rounded-md bg-amber-400 text-slate-950 text-[10px] font-black">
-                          EX-{String(idx + 1).padStart(2, '0')}
-                        </span>
-                        <span className="text-xs font-black text-white">{sc.name}</span>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => handleUpdateSecretCharacterField(sc.id, 'isActive', sc.isActive === false)}
-                          className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold border ${
-                            sc.isActive !== false
-                              ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300'
-                              : 'bg-slate-800 border-slate-700 text-slate-400'
-                          }`}
-                        >
-                          {sc.isActive !== false ? '受付中' : '停止中'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteSecretCharacter(sc)}
-                          className="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-950 text-rose-400"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-3 bg-slate-950/80 border border-slate-800 rounded-2xl p-2.5">
-                      <SecretButsuminArt secretChar={sc} size={62} animate={false} />
-                      <div className="flex-1 min-w-0 space-y-1.5">
-                        <input
-                          type="text"
-                          value={sc.imageUrl && sc.imageUrl.startsWith('data:') ? '' : sc.imageUrl || ''}
-                          onChange={(e) => handleUpdateSecretCharacterField(sc.id, 'imageUrl', e.target.value.trim())}
-                          placeholder="例: ./images/secret_ex1.png"
-                          className="w-full px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-[11px] text-cyan-200 placeholder-slate-500"
-                        />
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <label className="px-3 py-1.5 rounded-xl bg-lime-400 hover:brightness-105 text-slate-950 text-[10px] font-black cursor-pointer inline-flex items-center gap-1">
-                            <ImageIcon className="w-3.5 h-3.5" />
-                            <span>{uploadingSecretId === sc.id ? '処理中...' : '画像をアップロード'}</span>
-                            <input
-                              type="file"
-                              accept="image/*"
-                              className="hidden"
-                              onChange={(e) => {
-                                const f = e.target.files?.[0];
-                                if (f) handleUploadSecretCharacterImage(sc.id, f);
-                                e.target.value = '';
-                              }}
-                            />
-                          </label>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-3 gap-2">
-                      <div className="col-span-2">
-                        <label className="block text-[10px] font-bold text-amber-300 mb-1">合言葉</label>
-                        <input
-                          type="text"
-                          value={sc.passcode}
-                          onChange={(e) => handleUpdateSecretCharacterField(sc.id, 'passcode', e.target.value)}
-                          maxLength={24}
-                          className="w-full px-3 py-1.5 rounded-xl bg-slate-950 border border-amber-400/50 text-amber-200 font-mono text-xs font-black uppercase tracking-wider"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-bold text-lime-300 mb-1">特典コイン</label>
-                        <input
-                          type="number"
-                          min="0"
-                          max="9999"
-                          value={sc.bonusCoins}
-                          onChange={(e) =>
-                            handleUpdateSecretCharacterField(
-                              sc.id,
-                              'bonusCoins',
-                              Math.max(0, parseInt(e.target.value, 10) || 0)
-                            )
-                          }
-                          className="w-full px-2 py-1.5 rounded-xl bg-slate-950 border border-lime-400/40 text-lime-300 text-xs font-black text-center"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <input
-                        type="text"
-                        value={sc.name}
-                        onChange={(e) => handleUpdateSecretCharacterField(sc.id, 'name', e.target.value)}
-                        maxLength={32}
-                        placeholder="キャラ名"
-                        className="w-full px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white font-extrabold"
-                      />
-                      <input
-                        type="text"
-                        value={sc.eventTitle}
-                        onChange={(e) => handleUpdateSecretCharacterField(sc.id, 'eventTitle', e.target.value)}
-                        maxLength={32}
-                        placeholder="イベント名"
-                        className="w-full px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-cyan-200 font-bold"
-                      />
-                    </div>
-
-                    <div className="space-y-2">
-                      <div>
-                        <label className="block text-[10px] font-bold text-slate-400 mb-1">
-                          未解放時のヒント
-                        </label>
-                        <input
-                          type="text"
-                          value={sc.hint || ''}
-                          onChange={(e) => handleUpdateSecretCharacterField(sc.id, 'hint', e.target.value)}
-                          placeholder="例：イベント参加時に先生に合言葉を聞いてみよう！"
-                          maxLength={120}
-                          className="w-full px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-[11px] text-slate-200"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-bold text-amber-300 mb-1">
-                          解放時のメッセージ
-                        </label>
-                        <input
-                          type="text"
-                          value={sc.unlockMessage || ''}
-                          onChange={(e) => handleUpdateSecretCharacterField(sc.id, 'unlockMessage', e.target.value)}
-                          placeholder="例：合言葉が共鳴し、特別なシークレットぶつみんが仲間になった！"
-                          maxLength={160}
-                          className="w-full px-2.5 py-1.5 rounded-xl bg-slate-950 border border-amber-400/35 text-[11px] text-amber-100"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-bold text-cyan-300 mb-1">
-                          図鑑の説明文
-                        </label>
-                        <textarea
-                          rows={2}
-                          value={sc.desc || ''}
-                          onChange={(e) => handleUpdateSecretCharacterField(sc.id, 'desc', e.target.value)}
-                          placeholder="このシークレットキャラの説明を入力..."
-                          maxLength={240}
-                          className="w-full px-2.5 py-1.5 rounded-xl bg-slate-950 border border-cyan-500/35 text-[11px] text-slate-200 resize-none"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          )}
-
-          {/* ADMIN SUBTAB: 生徒管理 */}
           {adminSubTab === 'students' && (
-            <>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  onClick={() => setShowAdminAddStudentModal(true)}
-                  className="py-3 px-3 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-xs shadow-lg flex items-center justify-center gap-1.5 transition"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>新規生徒を追加</span>
-                </button>
-                <button
-                  onClick={handleExportResearchCsv}
-                  className="py-3 px-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:brightness-105 text-slate-950 font-extrabold text-xs shadow-lg flex items-center justify-center gap-1.5 transition"
-                >
-                  <Download className="w-4 h-4" />
-                  <span>CSV出力 (Excel)</span>
-                </button>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsSignageMode(true)}
-                className="w-full py-3 px-3 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 hover:brightness-105 text-slate-950 font-black text-xs shadow-lg flex items-center justify-center gap-1.5 transition"
-              >
-                <Trophy className="w-4 h-4" />
-                <span>サイネージ表示（ランキングのみ全画面）</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  const isCurrentlyRequired = appConfig.requireClassUpdateFiscalYear === currentFiscalYear;
-                  persistAppConfig({
-                    ...appConfig,
-                    requireClassUpdateFiscalYear: isCurrentlyRequired ? 0 : currentFiscalYear
-                  });
-                  showToast(
-                    isCurrentlyRequired
-                      ? 'クラス・番号の変更要求を解除しました'
-                      : `${currentFiscalYear}年度のクラス・番号変更画面を生徒に表示するようにしました`,
-                    isCurrentlyRequired ? 'info' : 'success'
-                  );
-                }}
-                className={`w-full py-3 px-3 rounded-2xl font-black text-xs shadow-lg flex items-center justify-center gap-1.5 transition border ${
-                  appConfig.requireClassUpdateFiscalYear === currentFiscalYear
-                    ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
-                    : 'bg-slate-900 border-cyan-500/40 text-cyan-300 hover:bg-slate-800'
-                }`}
-              >
-                <RefreshCw className="w-4 h-4" />
-                <span>
-                  {appConfig.requireClassUpdateFiscalYear === currentFiscalYear
-                    ? `新年度クラス・番号の変更要求中（解除する）`
-                    : `生徒に新年度（${currentFiscalYear}年度）のクラス・番号変更を要求`}
-                </span>
-              </button>
-
-              <div className="bg-slate-900 border border-slate-800 rounded-3xl p-3.5 space-y-2.5">
-                <div className="relative">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={adminSearchQuery}
-                    onChange={(e) => setAdminSearchQuery(e.target.value)}
-                    placeholder="氏名・ぶつみん名・コード・志望校で検索..."
-                    className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white placeholder-slate-500"
-                  />
+            <div className="space-y-2.5">
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-2">
+                <div className="flex items-center gap-1.5">
+                  <div className="relative flex-1 min-w-0">
+                    <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={adminSearchQuery}
+                      onChange={(e) => setAdminSearchQuery(e.target.value)}
+                      placeholder="名前・ぶつみん名・コード検索"
+                      className="w-full pl-8 pr-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowAdminAddStudentModal(true)}
+                    className="px-2.5 py-1.5 rounded-xl bg-blue-600/30 hover:bg-blue-600/50 border border-blue-400/40 text-blue-200 text-[10px] font-black flex items-center gap-1 shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>追加</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExportResearchCsv}
+                    className="px-2.5 py-1.5 rounded-xl bg-emerald-600/25 hover:bg-emerald-600/40 border border-emerald-400/40 text-emerald-200 text-[10px] font-black flex items-center gap-1 shrink-0"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>CSV</span>
+                  </button>
                 </div>
-                <div className="flex items-center gap-2 flex-wrap">
+
+                <div className="grid grid-cols-3 gap-1.5 text-[10px]">
                   <select
                     value={adminGradeFilter}
                     onChange={(e) => setAdminGradeFilter(e.target.value)}
-                    className="flex-1 min-w-[90px] px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white"
+                    className="px-2 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold"
                   >
                     <option value="all">全学年</option>
                     {GRADE_OPTIONS.map((g) => (
@@ -9403,249 +9280,631 @@ function ButsuminStudyMain() {
                   <select
                     value={adminClassFilter}
                     onChange={(e) => setAdminClassFilter(e.target.value)}
-                    className="flex-1 min-w-[90px] px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white"
+                    className="px-2 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold"
                   >
-                    <option value="all">全組</option>
+                    <option value="all">全クラス</option>
                     {[...Array(10)].map((_, i) => (
                       <option key={i + 1} value={`${i + 1}組`}>{i + 1}組</option>
                     ))}
                   </select>
-                  {(adminGradeFilter !== 'all' || adminClassFilter !== 'all' || adminSearchQuery) && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAdminGradeFilter('all');
-                        setAdminClassFilter('all');
-                        setAdminSearchQuery('');
-                      }}
-                      className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-slate-300"
-                    >
-                      解除
-                    </button>
-                  )}
-                </div>
-                <div className="flex items-center justify-between gap-2 text-[11px] flex-wrap">
-                  <span className="text-slate-400 font-bold">並び替え:</span>
-                  <div className="flex gap-1.5 flex-wrap">
-                    {[
-                      { id: 'class', label: '組・番号順' },
-                      { id: 'registeredDesc', label: '登録が新しい順' },
-                      { id: 'registeredAsc', label: '登録が古い順' },
-                      { id: 'fiscalYear', label: `${currentFiscalYear}年度pt順` },
-                      { id: 'points', label: '総合pt順' },
-                      { id: 'minutes', label: '累計時間順' }
-                    ].map((opt) => (
-                      <button
-                        key={opt.id}
-                        onClick={() => setAdminSortBy(opt.id)}
-                        className={`px-2.5 py-1 rounded-lg font-bold border transition ${
-                          adminSortBy === opt.id
-                            ? 'bg-blue-600 border-blue-500 text-white'
-                            : 'bg-slate-950 border-slate-800 text-slate-400'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
+                  <select
+                    value={adminSortBy}
+                    onChange={(e) => setAdminSortBy(e.target.value)}
+                    className="px-2 py-1.5 rounded-xl bg-slate-950 border border-cyan-500/40 text-cyan-200 font-bold"
+                  >
+                    <option value="class">出席番号順</option>
+                    <option value="loginDesc">ログイン順</option>
+                    <option value="registeredDesc">登録日(新)</option>
+                    <option value="registeredAsc">登録日(古)</option>
+                    <option value="points">総合pt順</option>
+                    <option value="fiscalYear">年度pt順</option>
+                    <option value="minutes">累計時間順</option>
+                  </select>
                 </div>
               </div>
 
-              <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden">
-                <div className="px-4 py-3 border-b border-slate-800">
-                  <h3 className="text-sm font-extrabold text-white">
-                    登録生徒名簿 ({filteredAdminStudents.length} / {allStudents.length}名)
-                  </h3>
-                </div>
-                <div className="divide-y divide-slate-800">
-                  {filteredAdminStudents.map((st) => {
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden divide-y divide-slate-800/80">
+                {filteredAdminStudents.length === 0 ? (
+                  <div className="p-6 text-center text-xs text-slate-400">該当する生徒がいません</div>
+                ) : (
+                  filteredAdminStudents.map((st) => {
                     const stProg = getProgressionByPoints(st.totalPoints || 0, resolvedStages);
-                    const stCare = evaluateCareCondition(st, getDateKey(0));
                     const regTs = getStudentRegisteredTimestamp(st);
+                    const lastLoginTs =
+                      Number(st.updatedAt) ||
+                      Number(st.studyingUpdatedAt) ||
+                      parseDateKeyToLocalMiddayMs(st.lastLoginBonusDate) ||
+                      0;
                     return (
-                      <div key={st.id} className="px-3 py-2 flex items-center justify-between gap-2">
-                        <div className="min-w-0 flex-1 space-y-0.5">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="px-1.5 py-0.5 rounded bg-blue-500/20 border border-blue-400/30 text-blue-300 text-[11px] font-extrabold shrink-0">
-                              {st.grade} {st.classNum} {st.studentNumber}番
-                            </span>
-                            <span className="text-xs font-black text-white truncate">{st.fullName}</span>
-                            {st.transferCode && (
-                              <span className="px-1.5 py-0.5 rounded bg-slate-800 text-lime-300 font-mono text-[10px] font-bold shrink-0">
-                                {st.transferCode}
+                      <div key={st.id} className="px-3 py-2 space-y-1.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px]">
+                              <span className="px-1.5 py-0.2 rounded bg-blue-500/20 text-blue-300 font-bold shrink-0">
+                                {st.grade} {st.classNum} {st.studentNumber}番
                               </span>
-                            )}
-                            {stCare.condition === 'ghost' && (
-                              <span className="px-1.5 py-0.5 rounded bg-purple-500/25 text-purple-200 text-[10px] font-black shrink-0">
-                                おばけ
-                              </span>
-                            )}
-                            {stCare.condition === 'sick' && (
-                              <span className="px-1.5 py-0.5 rounded bg-blue-500/25 text-blue-200 text-[10px] font-black shrink-0">
-                                風邪
-                              </span>
-                            )}
-                            {stCare.hasPoop && (
-                              <span className="px-1.5 py-0.5 rounded bg-amber-500/25 text-amber-200 text-[10px] font-black shrink-0">
-                                うんち
-                              </span>
-                            )}
+                              <span className="font-black text-white break-all">{st.fullName || '未設定'}</span>
+                              <span className="text-lime-300 font-bold break-all">({st.nickname})</span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-slate-400 mt-0.5">
+                              <span>Lv.{stProg.level}</span>
+                              <span className="text-lime-400 font-bold">{formatPoints(st.totalPoints || 0)}pt</span>
+                              <span>{formatMinutes(st.totalMinutes || 0)}</span>
+                              <span className="text-amber-300 font-bold">{st.coins || 0}枚</span>
+                              {st.transferCode && <span className="font-mono text-cyan-300">{st.transferCode}</span>}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[10px] text-slate-400 mt-0.5">
+                              <span>登録: {regTs ? formatDateTimeJp(regTs) : '不明'}</span>
+                              <span className="text-cyan-300">最終: {lastLoginTs ? formatDateTimeJp(lastLoginTs) : '不明'}</span>
+                            </div>
                           </div>
-                          <p className="text-[11px] text-slate-400 truncate">
-                            {st.nickname} • Lv.{stProg.level} • {formatPoints(st.totalPoints || 0)}pt
-                            {regTs > 0 ? ` • 登録 ${formatDateTimeJp(regTs)}` : ''}
-                          </p>
+
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleOpenPersonalMessageModal(st)}
+                              title="個別メッセージを送る"
+                              className="p-1.5 rounded-lg bg-emerald-950/70 hover:bg-emerald-900 border border-emerald-500/40 text-emerald-300"
+                            >
+                              <MessageCircleHeart className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setAdminEditModalStudent(st)}
+                              title="全項目を編集"
+                              className="p-1.5 rounded-lg bg-blue-950/70 hover:bg-blue-900 border border-blue-500/40 text-blue-300"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleAdminDeleteStudent(st)}
+                              title="生徒を削除"
+                              className="p-1.5 rounded-lg bg-rose-950/70 hover:bg-rose-900 border border-rose-500/40 text-rose-300"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => handleAdminResetPeriod('weekly')}
+                  className="py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-bold text-amber-300"
+                >
+                  週間ptリセット
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleAdminResetPeriod('monthly')}
+                  className="py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-bold text-amber-300"
+                >
+                  月間ptリセット
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleAdminResetPeriod('fiscalYear')}
+                  className="py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-bold text-rose-300"
+                >
+                  年度ptリセット
+                </button>
+                <button
+                  type="button"
+                  onClick={handleAdminResetAll}
+                  className="py-2 rounded-xl bg-rose-950/70 hover:bg-rose-900 border border-rose-500/50 text-[10px] font-black text-rose-200"
+                >
+                  全生徒初期化
+                </button>
+              </div>
+            </div>
+          )}
+
+          {adminSubTab === 'stages' && (
+            <div className="space-y-3">
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-black text-cyan-300">全30形態の編集（名前・Lv・画像・説明）</h3>
+                  <button
+                    type="button"
+                    onClick={handleResetAllStagesToDefault}
+                    className="px-2.5 py-1 rounded-xl bg-rose-950/70 border border-rose-500/40 text-rose-300 text-[10px] font-bold shrink-0"
+                  >
+                    初期値に戻す
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setAdminStageBranch('default')}
+                    className={`px-2 py-1 rounded-lg text-[10px] font-bold border ${
+                      adminStageBranch === 'default'
+                        ? 'bg-cyan-400 text-slate-950 border-cyan-300'
+                        : 'bg-slate-950 text-slate-400 border-slate-800'
+                    }`}
+                  >
+                    標準（全30形態）
+                  </button>
+                  {Object.values(EVOLUTION_BRANCHES).map((b) => (
+                    <button
+                      key={b.id}
+                      type="button"
+                      onClick={() => setAdminStageBranch(b.id)}
+                      className={`px-2 py-1 rounded-lg text-[10px] font-bold border ${
+                        adminStageBranch === b.id
+                          ? 'bg-amber-400 text-slate-950 border-amber-300'
+                          : 'bg-slate-950 text-slate-400 border-slate-800'
+                      }`}
+                    >
+                      {b.shortLabel}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2.5">
+                {resolvedStages.map((rawSt) => {
+                  const isBranchView = adminStageBranch !== 'default';
+                  const isBranchTarget = rawSt.stageNumber >= 13 && rawSt.stageNumber <= 16;
+                  if (isBranchView && !isBranchTarget) return null;
+
+                  const st = isBranchView ? applyBranchToStage(rawSt, adminStageBranch) : rawSt;
+                  const branchKey = isBranchView ? adminStageBranch : 'default';
+                  const isUploading = uploadingStageNum === `${st.stageNumber}_${branchKey}`;
+
+                  return (
+                    <div key={`${st.stageNumber}_${branchKey}`} className="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-2 text-xs">
+                      <div className="flex items-start gap-2.5">
+                        <div className="flex flex-col items-center gap-1 shrink-0">
+                          <ButsuminArt stageNumber={st.stageNumber} size={52} animate={false} customImageUrl={st.customImageUrl || null} />
+                          <label className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[9px] font-bold text-cyan-300 cursor-pointer flex items-center gap-1">
+                            <ImageIcon className="w-3 h-3" />
+                            <span>{isUploading ? '処理中' : '画像'}</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (file) handleUploadStageImage(st.stageNumber, file, branchKey);
+                                e.target.value = '';
+                              }}
+                            />
+                          </label>
                         </div>
 
-                        <div className="flex items-center gap-1 shrink-0">
-                          <select
-                            aria-label={`${st.nickname}の進化ルート変更`}
-                            value={st.evolutionBranch || ''}
-                            onChange={(e) => handleAdminChangeStudentBranch(st, e.target.value)}
-                            className="px-1.5 py-1.5 rounded-xl bg-slate-950 border border-amber-400/40 text-amber-200 text-[10px] font-black cursor-pointer focus:outline-none"
-                          >
-                            <option value="">自動判定</option>
-                            {Object.values(EVOLUTION_BRANCHES).map((b) => (
-                              <option key={b.id} value={b.id}>
-                                {b.shortLabel}
-                              </option>
-                            ))}
-                          </select>
+                        <div className="flex-1 min-w-0 space-y-1.5">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 text-[10px] font-black">
+                              No.{String(st.stageNumber).padStart(2, '0')}
+                            </span>
+                            {!isBranchView && (
+                              <label className="flex items-center gap-1 text-[10px] text-slate-400">
+                                <span>解禁Lv</span>
+                                <input
+                                  type="number"
+                                  min="1"
+                                  max={MAX_LEVEL}
+                                  value={st.unlockLevel}
+                                  onChange={(e) =>
+                                    handleUpdateStageOverride(st.stageNumber, {
+                                      unlockLevel: Math.max(1, Math.min(MAX_LEVEL, Number(e.target.value) || 1))
+                                    })
+                                  }
+                                  className="w-14 px-1.5 py-0.5 rounded-lg bg-slate-950 border border-slate-700 text-lime-300 font-black text-center"
+                                />
+                              </label>
+                            )}
+                            <span className="text-[10px] text-slate-500">{formatPoints(st.reqPts)}pt</span>
+                          </div>
+
+                          <input
+                            type="text"
+                            value={st.name}
+                            onChange={(e) =>
+                              handleUpdateStageBranchOverride(st.stageNumber, branchKey, { name: e.target.value })
+                            }
+                            placeholder="形態名"
+                            className="w-full px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold text-xs"
+                          />
+                          <input
+                            type="text"
+                            value={st.evoMsg}
+                            onChange={(e) =>
+                              handleUpdateStageBranchOverride(st.stageNumber, branchKey, { evoMsg: e.target.value })
+                            }
+                            placeholder="進化時メッセージ"
+                            className="w-full px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-lime-200 text-[11px]"
+                          />
+                          <textarea
+                            rows={2}
+                            value={st.desc}
+                            onChange={(e) =>
+                              handleUpdateStageBranchOverride(st.stageNumber, branchKey, { desc: e.target.value })
+                            }
+                            placeholder="図鑑の説明文"
+                            className="w-full px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-slate-200 text-[11px] resize-none"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {adminSubTab === 'condition' && (
+            <div className="space-y-3 text-xs">
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
+                <h3 className="font-black text-purple-300">自分の端末で体調をテスト切替</h3>
+                <div className="grid grid-cols-4 gap-1.5 text-[10px] font-extrabold">
+                  <button
+                    type="button"
+                    onClick={() => handleQuickSimulateCurrentStudent('healthy')}
+                    className="py-2 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-200"
+                  >
+                    元気
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleQuickSimulateCurrentStudent('poop')}
+                    className="py-2 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-200"
+                  >
+                    うんち
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleQuickSimulateCurrentStudent('sick')}
+                    className="py-2 rounded-xl bg-blue-500/20 border border-blue-400/40 text-blue-200"
+                  >
+                    風邪
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleQuickSimulateCurrentStudent('ghost')}
+                    className="py-2 rounded-xl bg-purple-500/20 border border-purple-400/40 text-purple-200"
+                  >
+                    おばけ
+                  </button>
+                </div>
+              </div>
+
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 space-y-3">
+                <h3 className="font-black text-cyan-300">体調・うんちの画像と名前</h3>
+                {[
+                  { key: 'poopImageUrl', label: 'うんち', nameField: '', art: <PoopArt customImageUrl={appConfig.conditionOverrides.poopImageUrl} size={44} /> },
+                  { key: 'sickImageUrl', label: '風邪ぶつみん', nameField: 'sickName', art: <SickButsuminArt customImageUrl={appConfig.conditionOverrides.sickImageUrl} size={48} /> },
+                  { key: 'ghostImageUrl', label: 'おばけぶつみん', nameField: 'ghostName', art: <GhostButsuminArt customImageUrl={appConfig.conditionOverrides.ghostImageUrl} size={48} /> }
+                ].map((item) => (
+                  <div key={item.key} className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center gap-3">
+                    <div className="shrink-0">{item.art}</div>
+                    <div className="flex-1 min-w-0 space-y-1.5">
+                      <p className="font-bold text-white">{item.label}</p>
+                      {item.nameField && (
+                        <input
+                          type="text"
+                          value={appConfig.conditionOverrides[item.nameField] || ''}
+                          onChange={(e) => handleUpdateConditionOverrideField(item.nameField, e.target.value)}
+                          className="w-full px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-white text-[11px] font-bold"
+                        />
+                      )}
+                      <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-bold text-cyan-300 cursor-pointer">
+                        <ImageIcon className="w-3 h-3" />
+                        <span>{uploadingCondKey === item.key ? '処理中...' : '画像をアップロード'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) handleUploadConditionImage(item.key, file, item.label);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {adminSubTab === 'secrets' && (
+            <div className="space-y-2.5 text-xs">
+              <div className="flex items-center justify-between gap-2 bg-slate-900 border border-slate-800 rounded-2xl p-3">
+                <h3 className="font-black text-amber-300">シークレット（EX）管理</h3>
+                <button
+                  type="button"
+                  onClick={handleAddSecretCharacter}
+                  className="px-3 py-1.5 rounded-xl bg-amber-400 text-slate-950 font-black text-[11px] flex items-center gap-1"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>追加</span>
+                </button>
+              </div>
+
+              {(appConfig.secretCharacters || []).length === 0 ? (
+                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center text-slate-400">
+                  シークレットキャラがまだありません。「追加」から作成できます。
+                </div>
+              ) : (
+                (appConfig.secretCharacters || []).map((sc) => (
+                  <div key={sc.id} className="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-2">
+                    <div className="flex items-start gap-2.5">
+                      <div className="flex flex-col items-center gap-1 shrink-0">
+                        <SecretButsuminArt secretChar={sc} size={50} animate={false} />
+                        <label className="px-2 py-0.5 rounded-lg bg-slate-800 border border-slate-700 text-[9px] font-bold text-amber-300 cursor-pointer">
+                          {uploadingSecretId === sc.id ? '処理中' : '画像'}
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) handleUploadSecretCharacterImage(sc.id, file);
+                              e.target.value = '';
+                            }}
+                          />
+                        </label>
+                      </div>
+                      <div className="flex-1 min-w-0 space-y-1.5">
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            value={sc.name}
+                            onChange={(e) => handleUpdateSecretCharacterField(sc.id, 'name', e.target.value)}
+                            placeholder="キャラ名"
+                            className="flex-1 px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-white font-bold"
+                          />
                           <button
-                            onClick={() => setAdminEditModalStudent(st)}
-                            className="px-2 py-1.5 rounded-xl bg-blue-600/20 border border-blue-500/40 text-blue-300 text-[11px] font-extrabold flex items-center gap-1"
-                          >
-                            <Edit3 className="w-3 h-3" />
-                            <span>編集</span>
-                          </button>
-                          <button
-                            onClick={() => handleAdminDeleteStudent(st)}
-                            className="p-1.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300"
-                            title="削除"
+                            type="button"
+                            onClick={() => handleDeleteSecretCharacter(sc)}
+                            className="p-1.5 rounded-lg bg-rose-950/70 border border-rose-500/40 text-rose-300 shrink-0"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         </div>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <input
+                            type="text"
+                            value={sc.passcode}
+                            onChange={(e) => handleUpdateSecretCharacterField(sc.id, 'passcode', e.target.value)}
+                            placeholder="合言葉"
+                            className="px-2.5 py-1 rounded-lg bg-slate-950 border border-amber-400/40 text-amber-200 font-mono font-black uppercase"
+                          />
+                          <input
+                            type="number"
+                            min="0"
+                            value={sc.bonusCoins}
+                            onChange={(e) => handleUpdateSecretCharacterField(sc.id, 'bonusCoins', Number(e.target.value) || 0)}
+                            placeholder="特典コイン"
+                            className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-amber-300 font-bold text-center"
+                          />
+                        </div>
+                        <input
+                          type="text"
+                          value={sc.hint}
+                          onChange={(e) => handleUpdateSecretCharacterField(sc.id, 'hint', e.target.value)}
+                          placeholder="ヒント"
+                          className="w-full px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-slate-300 text-[11px]"
+                        />
+                        <textarea
+                          rows={2}
+                          value={sc.desc}
+                          onChange={(e) => handleUpdateSecretCharacterField(sc.id, 'desc', e.target.value)}
+                          placeholder="説明文"
+                          className="w-full px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-slate-200 text-[11px] resize-none"
+                        />
                       </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
           )}
 
-          {/* ADMIN SUBTAB: お知らせ */}
-          {adminSubTab === 'notices' && (
-            <div className="bg-slate-900 border-2 border-cyan-400/60 rounded-3xl p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-black text-cyan-300 flex items-center gap-1.5">
-                  <Megaphone className="w-4 h-4 text-cyan-400" />
-                  <span>生徒へのお知らせ（連絡バナー投稿）</span>
-                </h3>
-                {editingNoticeId && (
+          {adminSubTab === 'foods' && (
+            <div className="space-y-2.5 text-xs">
+              <div className="flex items-center justify-between gap-2 bg-slate-900 border border-slate-800 rounded-2xl p-3">
+                <h3 className="font-black text-amber-300">おやつショップ管理</h3>
+                <div className="flex items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={() => {
-                      setEditingNoticeId(null);
-                      setNoticeTitleInput('');
-                      setNoticeBodyInput('');
-                    }}
-                    className="px-2 py-1 rounded-lg bg-slate-800 text-[10px] font-bold text-slate-300"
+                    onClick={handleAddShopFood}
+                    className="px-2.5 py-1.5 rounded-xl bg-amber-400 text-slate-950 font-black text-[10px] flex items-center gap-1"
                   >
-                    編集取消
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>追加</span>
                   </button>
-                )}
+                  <button
+                    type="button"
+                    onClick={handleResetShopFoodsToDefault}
+                    className="px-2.5 py-1.5 rounded-xl bg-rose-950/70 border border-rose-500/40 text-rose-300 font-bold text-[10px]"
+                  >
+                    初期化
+                  </button>
+                </div>
               </div>
 
-              <form onSubmit={handlePublishOrUpdateAnnouncement} className="space-y-2.5">
-                <div className="grid grid-cols-2 gap-2">
-                  <input
-                    type="text"
-                    value={noticeTitleInput}
-                    onChange={(e) => setNoticeTitleInput(e.target.value)}
-                    placeholder="見出し・タイトル"
-                    maxLength={40}
-                    className="w-full px-2.5 py-1.5 rounded-xl bg-slate-950 border border-cyan-400/35 text-xs font-extrabold text-white"
-                  />
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <select
-                      value={noticeToneInput}
-                      onChange={(e) => setNoticeToneInput(e.target.value)}
-                      className="w-full px-1.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white"
-                    >
-                      <option value="info">連絡</option>
-                      <option value="important">重要</option>
-                      <option value="event">イベント</option>
-                    </select>
-                    <select
-                      value={noticeDurationHoursInput}
-                      onChange={(e) => setNoticeDurationHoursInput(e.target.value)}
-                      className="w-full px-1.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white"
-                    >
-                      <option value="0">期限なし</option>
-                      <option value="24">24時間</option>
-                      <option value="72">3日間</option>
-                      <option value="168">7日間</option>
-                    </select>
-                  </div>
-                </div>
-
-                <textarea
-                  rows={2}
-                  value={noticeBodyInput}
-                  onChange={(e) => setNoticeBodyInput(e.target.value)}
-                  placeholder="生徒への連絡本文を入力..."
-                  maxLength={220}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-cyan-400/35 text-xs font-bold text-white resize-none"
-                  required
-                />
-
-                <button
-                  type="submit"
-                  className="w-full py-3 rounded-2xl bg-gradient-to-r from-cyan-400 to-blue-600 text-slate-950 font-black text-xs shadow-lg"
-                >
-                  {editingNoticeId ? 'お知らせを更新する' : 'お知らせを投稿して表示する'}
-                </button>
-              </form>
-
-              {appConfig.announcements.length > 0 && (
-                <div className="space-y-1.5 pt-2 border-t border-slate-800">
-                  {appConfig.announcements.map((notice) => (
-                    <div
-                      key={notice.id}
-                      className="p-2.5 rounded-2xl bg-slate-950 border border-slate-800 flex items-start justify-between gap-2"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs font-extrabold text-white">{notice.title}</p>
-                        <p className="text-[11px] text-slate-300 mt-0.5 break-words">{notice.body}</p>
-                      </div>
-                      <div className="flex items-center gap-1 shrink-0">
+              {(appConfig.shopFoods || []).map((food) => (
+                <div key={food.id} className="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-2">
+                  <div className="flex items-start gap-2.5">
+                    <div className="flex flex-col items-center gap-1 shrink-0">
+                      <FoodItemArt food={food} size={44} />
+                      <label className="px-2 py-0.5 rounded-lg bg-slate-800 border border-slate-700 text-[9px] font-bold text-amber-300 cursor-pointer">
+                        {uploadingFoodId === food.id ? '処理中' : '画像'}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) handleUploadShopFoodImage(food.id, file);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                    </div>
+                    <div className="flex-1 min-w-0 space-y-1.5">
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          value={food.name}
+                          onChange={(e) => handleUpdateShopFoodField(food.id, 'name', e.target.value)}
+                          className="flex-1 px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-white font-bold"
+                        />
                         <button
                           type="button"
-                          onClick={() => handleToggleAnnouncementEnabled(notice.id)}
-                          className="p-1.5 rounded-lg bg-slate-800 text-slate-300"
-                        >
-                          {notice.isEnabled !== false ? (
-                            <Eye className="w-3.5 h-3.5 text-cyan-300" />
-                          ) : (
-                            <EyeOff className="w-3.5 h-3.5 text-slate-500" />
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleEditAnnouncementStart(notice)}
-                          className="p-1.5 rounded-lg bg-slate-800 text-blue-300"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteAnnouncement(notice.id)}
-                          className="p-1.5 rounded-lg bg-slate-800 text-rose-400"
+                          onClick={() => handleDeleteShopFood(food.id)}
+                          className="p-1.5 rounded-lg bg-rose-950/70 border border-rose-500/40 text-rose-300 shrink-0"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        <label className="text-[9px] text-slate-400">
+                          コイン
+                          <input
+                            type="number"
+                            min="1"
+                            value={food.costCoins}
+                            onChange={(e) => handleUpdateShopFoodField(food.id, 'costCoins', Math.max(1, Number(e.target.value) || 1))}
+                            className="w-full mt-0.5 px-2 py-1 rounded-lg bg-slate-950 border border-amber-400/40 text-amber-300 font-bold text-center"
+                          />
+                        </label>
+                        <label className="text-[9px] text-slate-400">
+                          成長pt
+                          <input
+                            type="number"
+                            min="1"
+                            value={food.growthPts}
+                            onChange={(e) => handleUpdateShopFoodField(food.id, 'growthPts', Math.max(1, Number(e.target.value) || 1))}
+                            className="w-full mt-0.5 px-2 py-1 rounded-lg bg-slate-950 border border-lime-400/40 text-lime-300 font-bold text-center"
+                          />
+                        </label>
+                        <label className="text-[9px] text-slate-400">
+                          バッジ
+                          <input
+                            type="text"
+                            value={food.bonusBadge || ''}
+                            onChange={(e) => handleUpdateShopFoodField(food.id, 'bonusBadge', e.target.value)}
+                            placeholder="お得！"
+                            className="w-full mt-0.5 px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-white text-center"
+                          />
+                        </label>
+                      </div>
+                      <input
+                        type="text"
+                        value={food.desc || ''}
+                        onChange={(e) => handleUpdateShopFoodField(food.id, 'desc', e.target.value)}
+                        placeholder="説明文"
+                        className="w-full px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-slate-200 text-[11px]"
+                      />
+                      <input
+                        type="text"
+                        value={food.reaction || ''}
+                        onChange={(e) => handleUpdateShopFoodField(food.id, 'reaction', e.target.value)}
+                        placeholder="食べた時のセリフ"
+                        className="w-full px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-amber-200 text-[11px]"
+                      />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {adminSubTab === 'events' && (
+            <div className="space-y-3">
+              <form onSubmit={handleStartBonusTime} className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 space-y-2.5 text-xs">
+                <h3 className="font-black text-amber-300 flex items-center gap-1.5">
+                  <Zap className="w-4 h-4" />
+                  <span>ボーナスタイム管理</span>
+                </h3>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[10px] text-slate-400 mb-1">倍率</label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      min="1.1"
+                      max="50"
+                      value={bonusMultiplierInput}
+                      onChange={(e) => setBonusMultiplierInput(e.target.value)}
+                      className="w-full px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] text-slate-400 mb-1">時間(分)</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="1440"
+                      value={bonusDurationInput}
+                      onChange={(e) => setBonusDurationInput(e.target.value)}
+                      className="w-full px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold"
+                    />
+                  </div>
+                </div>
+                <div className="flex gap-2">
+                  <button type="submit" className="flex-1 py-2 rounded-xl bg-amber-400 text-slate-950 font-black">
+                    発動する
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleStopBonusTime}
+                    className="px-4 py-2 rounded-xl bg-slate-800 text-rose-300 font-bold"
+                  >
+                    停止
+                  </button>
+                </div>
+              </form>
+
+              <form onSubmit={handlePublishOrUpdateAnnouncement} className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 space-y-2.5 text-xs">
+                <h3 className="font-black text-cyan-300 flex items-center gap-1.5">
+                  <Megaphone className="w-4 h-4" />
+                  <span>お知らせ投稿</span>
+                </h3>
+                <input
+                  type="text"
+                  value={noticeTitleInput}
+                  onChange={(e) => setNoticeTitleInput(e.target.value)}
+                  placeholder="タイトル"
+                  className="w-full px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold"
+                />
+                <textarea
+                  rows={2}
+                  value={noticeBodyInput}
+                  onChange={(e) => setNoticeBodyInput(e.target.value)}
+                  placeholder="本文"
+                  className="w-full px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-white resize-none"
+                />
+                <button type="submit" className="w-full py-2 rounded-xl bg-cyan-400 text-slate-950 font-black">
+                  お知らせを投稿
+                </button>
+              </form>
+
+              {(appConfig.announcements || []).length > 0 && (
+                <div className="bg-slate-900 border border-slate-800 rounded-2xl divide-y divide-slate-800 overflow-hidden">
+                  {(appConfig.announcements || []).map((a) => (
+                    <div key={a.id} className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                      <div className="min-w-0 flex-1">
+                        <p className="font-bold text-white truncate">{a.title}</p>
+                        <p className="text-[10px] text-slate-400 truncate">{a.body}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteAnnouncement(a.id)}
+                        className="p-1.5 rounded-lg bg-slate-800 text-rose-400 shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   ))}
                 </div>
@@ -9653,657 +9912,84 @@ function ButsuminStudyMain() {
             </div>
           )}
 
-          {/* ADMIN SUBTAB: ボーナスタイム */}
           {adminSubTab === 'economy' && (
-            <div className="space-y-4">
-              <div className="bg-slate-900 border-2 border-amber-400/60 rounded-3xl p-4 space-y-3">
-                <h3 className="text-sm font-black text-amber-300 flex items-center gap-1.5">
-                  <Zap className="w-4 h-4 text-amber-400" />
-                  <span>ゲリラ・ボーナスタイム発動</span>
-                </h3>
-                {activeBonusState.isActive ? (
-                  <div className="p-3 rounded-2xl bg-slate-950 border border-amber-400/70 space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <span className="px-2.5 py-1 rounded-full bg-amber-400 text-slate-950 text-xs font-black">
-                        開催中：{activeBonusState.multiplier}倍
-                      </span>
-                      <span className="font-mono text-base font-black text-amber-300">
-                        残り {formatClock(activeBonusState.remainingSeconds)}
-                      </span>
-                    </div>
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handleExtendBonusTime(30)}
-                        className="flex-1 py-2 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-200 text-xs font-extrabold"
-                      >
-                        +30分 延長
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleStopBonusTime}
-                        className="px-3 py-2 rounded-xl bg-rose-600 text-white text-xs font-extrabold"
-                      >
-                        終了する
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <form onSubmit={handleStartBonusTime} className="space-y-2.5">
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <label className="block text-[10px] font-bold text-amber-300 mb-1">倍率 (倍)</label>
-                        <input
-                          type="number"
-                          step="0.1"
-                          min="1.1"
-                          max="50"
-                          value={bonusMultiplierInput}
-                          onChange={(e) => setBonusMultiplierInput(e.target.value)}
-                          className="w-full px-2.5 py-1.5 rounded-xl bg-slate-950 border border-amber-400/40 text-amber-300 text-sm font-black text-center"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-bold text-cyan-300 mb-1">時間 (分)</label>
-                        <input
-                          type="number"
-                          min="1"
-                          max="1440"
-                          value={bonusDurationInput}
-                          onChange={(e) => setBonusDurationInput(e.target.value)}
-                          className="w-full px-2.5 py-1.5 rounded-xl bg-slate-950 border border-cyan-400/40 text-cyan-300 text-sm font-black text-center"
-                        />
-                      </div>
-                    </div>
-                    <button
-                      type="submit"
-                      className="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-400 to-rose-500 text-slate-950 font-black text-xs shadow-lg"
-                    >
-                      ボーナスタイム開始！
-                    </button>
-                  </form>
-                )}
-              </div>
-
-              <form onSubmit={handleSaveEconomyConfig} className="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-extrabold text-white">成長pt・連続達成ルール設定</h3>
-                    {isEconomyDirty && (
-                      <span className="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-300 text-[9px] font-black">
-                        未保存
-                      </span>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleResetEconomyToDefault}
-                    className="px-2 py-1 rounded-lg bg-slate-800 text-[10px] font-bold text-slate-300"
-                  >
-                    初期値へ
-                  </button>
-                </div>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="block text-[10px] font-bold text-lime-300 mb-1">1分あたりの成長pt</label>
-                    <input
-                      type="number"
-                      min="1"
-                      max="100"
-                      value={economyDraft.pointsPerMinute}
-                      onChange={(e) => {
-                        setIsEconomyDirty(true);
-                        setEconomyDraft({
-                          ...economyDraft,
-                          pointsPerMinute: Math.max(1, parseInt(e.target.value, 10) || 1)
-                        });
-                      }}
-                      className="w-full px-3 py-1.5 rounded-xl bg-slate-950 border border-lime-400/40 text-lime-300 text-sm font-black"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold text-orange-300 mb-1">連続達成基準 (分)</label>
-                    <input
-                      type="number"
-                      min="1"
-                      max="720"
-                      value={economyDraft.dailyStreakGoalMinutes}
-                      onChange={(e) => {
-                        setIsEconomyDirty(true);
-                        setEconomyDraft({
-                          ...economyDraft,
-                          dailyStreakGoalMinutes: Math.max(1, parseInt(e.target.value, 10) || 120)
-                        });
-                      }}
-                      className="w-full px-3 py-1.5 rounded-xl bg-slate-950 border border-orange-400/40 text-orange-300 text-sm font-black"
-                    />
-                  </div>
-                </div>
-                <button type="submit" className="w-full py-3 rounded-2xl bg-lime-400 text-slate-950 font-extrabold text-xs">
-                  配分ルールを保存する
-                </button>
-              </form>
-            </div>
-          )}
-
-          {/* ADMIN SUBTAB: おやつ */}
-          {adminSubTab === 'foods' && (
-            <div className="space-y-3">
-              <div className="flex gap-2">
+            <form onSubmit={handleSaveEconomyConfig} className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 space-y-2.5 text-xs">
+              <div className="flex items-center justify-between">
+                <h3 className="font-black text-lime-300">ポイント・目標配分設定</h3>
                 <button
                   type="button"
-                  onClick={handleAddShopFood}
-                  className="flex-1 py-2.5 rounded-xl bg-pink-500 text-white font-extrabold text-xs flex items-center justify-center gap-1"
+                  onClick={handleResetEconomyToDefault}
+                  className="px-2 py-1 rounded-lg bg-slate-800 text-slate-300 text-[10px] font-bold"
                 >
-                  <Plus className="w-4 h-4" />
-                  <span>おやつ追加</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleResetShopFoodsToDefault}
-                  className="px-3 py-2.5 rounded-xl bg-slate-800 text-slate-300 font-bold text-xs"
-                >
-                  初期値へ
+                  初期値に戻す
                 </button>
               </div>
-              {appConfig.shopFoods.map((food) => (
-                <div key={food.id} className="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-black text-pink-300">{food.name}</span>
-                    {appConfig.shopFoods.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteShopFood(food.id)}
-                        className="text-rose-400 text-[10px] font-bold"
-                      >
-                        削除
-                      </button>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2.5">
-                    <FoodItemArt food={food} size={44} />
-                    <label className="px-2.5 py-1.5 rounded-xl bg-lime-400 text-slate-950 text-[10px] font-extrabold cursor-pointer">
-                      {uploadingFoodId === food.id ? '処理中...' : '画像選択'}
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={(e) => {
-                          const f = e.target.files?.[0];
-                          if (f) handleUploadShopFoodImage(food.id, f);
-                          e.target.value = '';
-                        }}
-                      />
-                    </label>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    <input
-                      type="text"
-                      value={food.name}
-                      onChange={(e) => handleUpdateShopFoodField(food.id, 'name', e.target.value)}
-                      className="px-2 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white font-bold"
-                    />
-                    <input
-                      type="number"
-                      min="1"
-                      value={food.costCoins}
-                      onChange={(e) =>
-                        handleUpdateShopFoodField(food.id, 'costCoins', Math.max(1, parseInt(e.target.value, 10) || 1))
-                      }
-                      className="px-2 py-1.5 rounded-xl bg-slate-950 border border-amber-400/40 text-xs text-amber-300 font-black"
-                    />
-                    <input
-                      type="number"
-                      min="0"
-                      value={food.growthPts}
-                      onChange={(e) =>
-                        handleUpdateShopFoodField(food.id, 'growthPts', Math.max(0, parseInt(e.target.value, 10) || 0))
-                      }
-                      className="px-2 py-1.5 rounded-xl bg-slate-950 border border-lime-400/40 text-xs text-lime-300 font-black"
-                    />
-                  </div>
-                  <input
-                    type="text"
-                    value={food.reaction || ''}
-                    onChange={(e) => handleUpdateShopFoodField(food.id, 'reaction', e.target.value)}
-                    placeholder="食べたときのコメント"
-                    className="w-full px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-[11px] text-pink-200"
-                  />
-                </div>
-              ))}
-            </div>
-          )}
-
-          {/* ADMIN SUBTAB: 30形態 */}
-          {adminSubTab === 'stages' && (
-            <div className="space-y-3">
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-2.5">
-                <div className="flex justify-between items-center gap-2">
-                  <span className="text-xs font-extrabold text-white">全30形態カスタマイズ</span>
-                  <button
-                    type="button"
-                    onClick={handleResetAllStagesToDefault}
-                    className="px-2.5 py-1 rounded-lg bg-rose-500/20 text-rose-300 text-[10px] font-bold"
-                  >
-                    全30形態を初期化
-                  </button>
-                </div>
-                <div className="space-y-1">
-                  <p className="text-[10px] font-bold text-amber-300">
-                    第13〜16形態の分岐ルート別編集（第17形態「受験生ぶつみん」で全員合流）
-                  </p>
-                  <div className="flex flex-wrap gap-1">
-                    <button
-                      type="button"
-                      onClick={() => setAdminStageBranch('default')}
-                      className={`px-2 py-1 rounded-lg text-[10px] font-extrabold border transition ${
-                        adminStageBranch === 'default'
-                          ? 'bg-lime-400 text-slate-950 border-lime-300'
-                          : 'bg-slate-950 text-slate-400 border-slate-800'
-                      }`}
-                    >
-                      標準（共通）
-                    </button>
-                    {Object.values(EVOLUTION_BRANCHES).map((b) => (
-                      <button
-                        key={b.id}
-                        type="button"
-                        onClick={() => setAdminStageBranch(b.id)}
-                        className={`px-2 py-1 rounded-lg text-[10px] font-extrabold border transition ${
-                          adminStageBranch === b.id
-                            ? b.badgeClass
-                            : 'bg-slate-950 text-slate-400 border-slate-800'
-                        }`}
-                      >
-                        {b.shortLabel}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-              {resolvedStages.map((stage) => {
-                const isBranchable = stage.stageNumber >= 13 && stage.stageNumber <= 16;
-                const activeBranchKey = isBranchable ? adminStageBranch : 'default';
-                const branchObj = activeBranchKey !== 'default' ? EVOLUTION_BRANCHES[activeBranchKey] : null;
-                const bOv =
-                  activeBranchKey !== 'default' && stage.branchOverrides?.[activeBranchKey]
-                    ? stage.branchOverrides[activeBranchKey]
-                    : {};
-                const preset =
-                  activeBranchKey !== 'default'
-                    ? BRANCH_STAGE_PRESETS[activeBranchKey]?.[stage.stageNumber] || {}
-                    : {};
-                const displayImg = bOv.imageUrl || bOv.customImageUrl || stage.customImageUrl || null;
-                const displayName =
-                  bOv.name !== undefined
-                    ? bOv.name
-                    : branchObj
-                    ? preset.name || `${branchObj.prefix}${stage.name}`
-                    : stage.name;
-                const displayEvoMsg = bOv.evoMsg !== undefined ? bOv.evoMsg : preset.evoMsg || stage.evoMsg || '';
-                const displayDesc = bOv.desc !== undefined ? bOv.desc : preset.desc || stage.desc || '';
-
-                return (
-                  <div key={stage.stageNumber} className="rounded-2xl p-3 border bg-slate-900 border-slate-800 space-y-2">
-                    <div className="flex items-center gap-2.5">
-                      <ButsuminArt
-                        stageNumber={stage.stageNumber}
-                        size={48}
-                        animate={false}
-                        customImageUrl={displayImg}
-                      />
-                      <div className="flex-1 min-w-0 space-y-1">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-[10px] font-extrabold text-blue-300">第{stage.stageNumber}形態</span>
-                          {branchObj && (
-                            <span className={`px-1.5 py-0.5 rounded border text-[9px] font-black ${branchObj.badgeClass}`}>
-                              {branchObj.shortLabel}
-                            </span>
-                          )}
-                          <span className="text-[10px] text-slate-400">Lv:</span>
-                          <input
-                            type="number"
-                            min="1"
-                            max="100"
-                            disabled={stage.stageNumber === 1}
-                            value={stage.unlockLevel}
-                            onChange={(e) =>
-                              handleUpdateStageOverride(stage.stageNumber, {
-                                unlockLevel: Math.max(1, Math.min(100, parseInt(e.target.value, 10) || 1))
-                              })
-                            }
-                            className="w-12 px-1 py-0.5 rounded bg-slate-950 border border-cyan-500/40 text-cyan-300 text-[10px] font-black text-center"
-                          />
-                        </div>
-                        <input
-                          type="text"
-                          value={displayName}
-                          onChange={(e) =>
-                            handleUpdateStageBranchOverride(stage.stageNumber, activeBranchKey, { name: e.target.value })
-                          }
-                          className="w-full px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-xs font-extrabold text-white"
-                        />
-                      </div>
-                      <label className="px-2 py-1.5 rounded-xl bg-lime-400 text-slate-950 text-[10px] font-extrabold cursor-pointer shrink-0">
-                        {uploadingStageNum === `${stage.stageNumber}_${activeBranchKey}` ? '...' : '画像'}
-                        <input
-                          type="file"
-                          accept="image/*"
-                          className="hidden"
-                          onChange={(e) => {
-                            const file = e.target.files?.[0];
-                            if (file) handleUploadStageImage(stage.stageNumber, file, activeBranchKey);
-                            e.target.value = '';
-                          }}
-                        />
-                      </label>
-                    </div>
-
-                    <div className="space-y-1.5 pt-1 border-t border-slate-800/80">
-                      <div>
-                        <label className="block text-[10px] font-bold text-lime-300 mb-0.5">
-                          進化時メッセージ
-                        </label>
-                        <input
-                          type="text"
-                          value={displayEvoMsg}
-                          onChange={(e) =>
-                            handleUpdateStageBranchOverride(stage.stageNumber, activeBranchKey, { evoMsg: e.target.value })
-                          }
-                          placeholder="進化したときに表示するメッセージ..."
-                          maxLength={160}
-                          className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-lime-400/30 text-[11px] text-lime-100"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-bold text-cyan-300 mb-0.5">
-                          図鑑の説明文
-                        </label>
-                        <textarea
-                          rows={2}
-                          value={displayDesc}
-                          onChange={(e) =>
-                            handleUpdateStageBranchOverride(stage.stageNumber, activeBranchKey, { desc: e.target.value })
-                          }
-                          placeholder="この形態の説明文を入力..."
-                          maxLength={240}
-                          className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-cyan-500/30 text-[11px] text-slate-200 resize-none"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          {/* ADMIN SUBTAB: 労い言葉 */}
-          {adminSubTab === 'messages' && (
-            <div className="space-y-3">
-              {/* はじめの卵受け取り演出の文章設定 */}
-              <div className="bg-slate-900 border border-cyan-400/40 rounded-3xl p-4 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-black text-cyan-300">はじめの卵受け取り演出の文章</h3>
-                    <p className="text-[10px] text-slate-400 mt-0.5">
-                      {'{studentName}'} で本名、{'{partnerName}'} でぶつみん名が自動で入ります
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleResetEggCeremonyText}
-                    className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-[10px] shrink-0"
-                  >
-                    初期値に戻す
-                  </button>
-                </div>
-
-                {[
-                  { label: 'ステップ1（出会い）', badge: 'step1Badge', title: 'step1Title', body: 'step1Body' },
-                  { label: 'ステップ2（鼓動）', badge: 'step2Badge', title: 'step2Title', body: 'step2Body' },
-                  { label: 'ステップ3（誕生）', badge: 'step3Badge', title: 'step3Title', body: 'step3Body' }
-                ].map((s) => {
-                  const ecoText = { ...DEFAULT_EGG_CEREMONY_TEXT, ...(appConfig.eggCeremonyText || {}) };
-                  return (
-                    <div key={s.badge} className="bg-slate-950/80 border border-slate-800 rounded-2xl p-3 space-y-1.5">
-                      <p className="text-[10px] font-black text-lime-300">{s.label}</p>
-                      <input
-                        type="text"
-                        value={ecoText[s.badge]}
-                        onChange={(e) => handleUpdateEggCeremonyText(s.badge, e.target.value)}
-                        placeholder="バッジ文言"
-                        className="w-full px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-[11px] font-bold text-cyan-200"
-                      />
-                      <textarea
-                        rows={2}
-                        value={ecoText[s.title]}
-                        onChange={(e) => handleUpdateEggCeremonyText(s.title, e.target.value)}
-                        placeholder="見出し"
-                        className="w-full px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs font-extrabold text-white resize-none"
-                      />
-                      <textarea
-                        rows={2}
-                        value={ecoText[s.body]}
-                        onChange={(e) => handleUpdateEggCeremonyText(s.body, e.target.value)}
-                        placeholder="本文"
-                        className="w-full px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 resize-none"
-                      />
-                    </div>
-                  );
-                })}
-                <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-3 space-y-1.5">
-                  <p className="text-[10px] font-black text-amber-300">ステップ3 お祝い＆ボタン文言</p>
-                  <input
-                    type="text"
-                    value={{ ...DEFAULT_EGG_CEREMONY_TEXT, ...(appConfig.eggCeremonyText || {}) }.step3BonusText}
-                    onChange={(e) => handleUpdateEggCeremonyText('step3BonusText', e.target.value)}
-                    placeholder="お祝いメッセージ"
-                    className="w-full px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-[11px] font-bold text-amber-200"
-                  />
-                  <input
-                    type="text"
-                    value={{ ...DEFAULT_EGG_CEREMONY_TEXT, ...(appConfig.eggCeremonyText || {}) }.step3ButtonText}
-                    onChange={(e) => handleUpdateEggCeremonyText('step3ButtonText', e.target.value)}
-                    placeholder="ボタン文言"
-                    className="w-full px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-[11px] font-bold text-lime-200"
-                  />
-                </div>
-              </div>
-
-              {/* タップ時の吹き出しセリフ設定 */}
-              <div className="bg-slate-900 border border-lime-400/40 rounded-3xl p-4 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-black text-lime-300">タイマー画面・タップ時の吹き出しセリフ</h3>
-                    <p className="text-[10px] text-slate-400 mt-0.5">
-                      生徒がぶつみんをタップしたときにランダムで表示されます
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleAddTapSpeech}
-                    className="px-2.5 py-1.5 rounded-xl bg-lime-400 text-slate-950 font-extrabold text-[10px] flex items-center gap-1 shrink-0"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>追加</span>
-                  </button>
-                </div>
-                <div className="space-y-2">
-                  {(Array.isArray(appConfig.tapSpeeches) ? appConfig.tapSpeeches : TAP_SPEECH_POOL).map((line, idx) => (
-                    <div key={idx} className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        value={line}
-                        onChange={(e) => handleUpdateTapSpeech(idx, e.target.value)}
-                        maxLength={60}
-                        placeholder="例：今日も一緒にがんばろうね！ぴょん！"
-                        className="flex-1 px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteTapSpeech(idx)}
-                        className="p-2 rounded-xl bg-slate-800 hover:bg-rose-950 text-rose-400 shrink-0"
-                        title="削除"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleAddEncouragement}
-                className="w-full py-2.5 rounded-xl bg-cyan-400 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-1"
-              >
-                <Plus className="w-4 h-4" />
-                <span>新しい労い言葉を追加</span>
-              </button>
-              {appConfig.encouragements.map((enc) => (
-                <div key={enc.id} className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 space-y-2">
-                  <div className="flex justify-between items-center">
-                    <input
-                      type="text"
-                      value={enc.badge}
-                      onChange={(e) => handleUpdateEncouragement(enc.id, 'badge', e.target.value)}
-                      className="px-2 py-1 rounded bg-slate-950 border border-slate-700 text-xs font-bold text-lime-300"
-                    />
-                    {appConfig.encouragements.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteEncouragement(enc.id)}
-                        className="text-rose-400 text-[10px] font-bold"
-                      >
-                        削除
-                      </button>
-                    )}
-                  </div>
-                  <input
-                    type="text"
-                    value={enc.title}
-                    onChange={(e) => handleUpdateEncouragement(enc.id, 'title', e.target.value)}
-                    className="w-full px-2.5 py-1 rounded bg-slate-950 border border-slate-700 text-xs font-extrabold text-white"
-                  />
-                  <textarea
-                    rows={2}
-                    value={enc.body}
-                    onChange={(e) => handleUpdateEncouragement(enc.id, 'body', e.target.value)}
-                    className="w-full px-2.5 py-1 rounded bg-slate-950 border border-slate-700 text-xs text-slate-200 resize-none"
-                  />
-                </div>
-              ))}
-            </div>
-          )}
-
-          {/* ADMIN SUBTAB: 意見箱（管理者のみ確認可能） */}
-          {adminSubTab === 'feedbacks' && (
-            <div className="space-y-3">
-              <div className="bg-slate-900 border-2 border-amber-400/50 rounded-3xl p-4 flex items-center justify-between gap-2">
+              <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <h3 className="text-sm font-black text-amber-300 flex items-center gap-1.5">
-                    <MessageCircleHeart className="w-4 h-4 text-amber-400" />
-                    <span>生徒からの意見箱（管理者のみ閲覧可能）</span>
-                  </h3>
-                  <p className="text-[11px] text-slate-400 mt-0.5">
-                    機能リクエスト・改善要望・不具合報告がここに届きます。
-                  </p>
+                  <label className="block text-[10px] text-slate-400 mb-1">1分あたりpt</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={economyDraft.pointsPerMinute}
+                    onChange={(e) => {
+                      setIsEconomyDirty(true);
+                      setEconomyDraft((prev) => ({ ...prev, pointsPerMinute: Math.max(1, Number(e.target.value) || 1) }));
+                    }}
+                    className="w-full px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold"
+                  />
                 </div>
-                <span className="px-2.5 py-1 rounded-full bg-slate-950 border border-slate-700 text-xs font-black text-amber-300 shrink-0">
-                  計 {(appConfig.feedbacks || []).length}件
-                </span>
+                <div>
+                  <label className="block text-[10px] text-slate-400 mb-1">連続達成基準(分)</label>
+                  <input
+                    type="number"
+                    min="30"
+                    step="30"
+                    value={economyDraft.dailyStreakGoalMinutes}
+                    onChange={(e) => {
+                      setIsEconomyDirty(true);
+                      setEconomyDraft((prev) => ({ ...prev, dailyStreakGoalMinutes: Math.max(30, Number(e.target.value) || 120) }));
+                    }}
+                    className="w-full px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold"
+                  />
+                </div>
               </div>
+              <button type="submit" className="w-full py-2.5 rounded-xl bg-lime-400 text-slate-950 font-black">
+                配分ルールを保存
+              </button>
+            </form>
+          )}
 
+          {adminSubTab === 'feedback' && (
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl divide-y divide-slate-800 overflow-hidden">
               {(appConfig.feedbacks || []).length === 0 ? (
-                <div className="bg-slate-900 border border-slate-800 rounded-3xl p-8 text-center text-xs text-slate-400">
-                  まだ届いている意見はありません。
-                </div>
+                <div className="p-6 text-center text-xs text-slate-400">意見箱への投稿はありません</div>
               ) : (
-                <div className="space-y-2">
-                  {(appConfig.feedbacks || []).map((fb) => {
-                    const catLabel =
-                      fb.category === 'bug'
-                        ? '改善・不具合'
-                        : fb.category === 'other'
-                        ? 'その他'
-                        : '機能リクエスト';
-                    const catClass =
-                      fb.category === 'bug'
-                        ? 'bg-rose-500/20 border-rose-400/40 text-rose-300'
-                        : fb.category === 'other'
-                        ? 'bg-slate-700/60 border-slate-600 text-slate-200'
-                        : 'bg-cyan-500/20 border-cyan-400/40 text-cyan-200';
-
-                    return (
-                      <div
-                        key={fb.id}
-                        className={`rounded-2xl p-3.5 border space-y-2 ${
-                          fb.isRead
-                            ? 'bg-slate-900/60 border-slate-800 opacity-80'
-                            : 'bg-slate-900 border-amber-400/50 shadow'
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-2 flex-wrap">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            {!fb.isRead && (
-                              <span className="px-1.5 py-0.5 rounded bg-rose-500 text-white text-[9px] font-black">
-                                NEW
-                              </span>
-                            )}
-                            <span className={`px-2 py-0.5 rounded border text-[10px] font-extrabold ${catClass}`}>
-                              {catLabel}
-                            </span>
-                            <span className="text-[11px] font-bold text-slate-300">
-                              {fb.grade} {fb.classNum} {fb.studentNumber}番 {fb.fullName}（{fb.nickname}）
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-[10px] text-slate-400 shrink-0">
-                              {formatDateTimeJp(fb.createdAt)}
-                            </span>
-                            {fb.studentId && (() => {
-                              const targetSt = allStudents.find((s) => s.id === fb.studentId);
-                              if (!targetSt) return null;
-                              return (
-                                <button
-                                  type="button"
-                                  onClick={() => handleOpenPersonalMessageModal(targetSt)}
-                                  className="px-2 py-0.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-200 text-[10px] font-extrabold shrink-0"
-                                >
-                                  個別メッセージ
-                                </button>
-                              );
-                            })()}
-                          </div>
-                        </div>
-                        <p className="text-xs text-slate-100 leading-relaxed whitespace-pre-wrap break-words bg-slate-950/80 border border-slate-800 rounded-xl p-2.5">
-                          {fb.body}
-                        </p>
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handleToggleFeedbackRead(fb.id)}
-                            className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold border ${
-                              fb.isRead
-                                ? 'bg-slate-800 border-slate-700 text-slate-300'
-                                : 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300'
-                            }`}
-                          >
-                            {fb.isRead ? '未読に戻す' : '確認済みにする'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteFeedback(fb.id)}
-                            className="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-950 text-rose-400"
-                            title="削除"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
+                (appConfig.feedbacks || []).map((fb) => (
+                  <div key={fb.id} className="p-3 space-y-1 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-bold text-amber-300">
+                        {fb.grade} {fb.classNum} {fb.fullName || fb.nickname} • {formatDateTimeJp(fb.createdAt)}
+                      </span>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleFeedbackRead(fb.id)}
+                          className="px-2 py-0.5 rounded bg-slate-800 text-[10px] font-bold text-cyan-300"
+                        >
+                          {fb.isRead ? '既読' : '未読にする'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteFeedback(fb.id)}
+                          className="p-1 rounded bg-slate-800 text-rose-400"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
                       </div>
-                    );
-                  })}
-                </div>
+                    </div>
+                    <p className="text-slate-200 leading-relaxed whitespace-pre-wrap">{fb.body}</p>
+                  </div>
+                ))
               )}
             </div>
           )}
@@ -11026,6 +10712,19 @@ function ButsuminStudyMain() {
                 />
               </div>
 
+              <label className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-950 border border-slate-800 cursor-pointer">
+                <div className="min-w-0">
+                  <span className="block text-[11px] font-extrabold text-pink-300">みんなの勉強に載せる</span>
+                  <span className="block text-[10px] text-slate-400">学習記録をタイムラインへ自動投稿</span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={Boolean(editShareToStudyFeed)}
+                  onChange={(e) => setEditShareToStudyFeed(e.target.checked)}
+                  className="w-4 h-4 accent-pink-500 shrink-0"
+                />
+              </label>
+
               <div className="flex gap-2 pt-1">
                 <button
                   type="button"
@@ -11335,6 +11034,98 @@ function ButsuminStudyMain() {
           </div>
         </div>
       )}
+
+      {/* 手動追加モーダル（1日上限12時間） */}
+      {showManualAddModal && meRecord && (() => {
+        const todayKey = getDateKey(0);
+        const todayRecorded = meRecord.lastStudyDate === todayKey ? meRecord.todayMinutes || 0 : 0;
+        const remainingCap = Math.max(0, 720 - todayRecorded);
+        return (
+          <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="w-full max-w-sm bg-slate-900 border-2 border-cyan-400/60 rounded-3xl p-5 space-y-3.5 shadow-2xl">
+              <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                <h3 className="text-base font-black text-white flex items-center gap-1.5">
+                  <Plus className="w-5 h-5 text-cyan-400" />
+                  <span>学習時間を手動で追加</span>
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setShowManualAddModal(false)}
+                  className="p-1.5 rounded-full bg-slate-800 text-slate-400 hover:text-white"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="bg-slate-950/85 border border-slate-800 rounded-2xl p-3 text-[11px] text-slate-300 space-y-1">
+                <p>タイマーを押し忘れた分を今日（{todayKey}）の記録に追加できます。</p>
+                <p className="font-bold text-cyan-300">
+                  1日の上限は12時間（720分）です。残り追加可能：<span className="text-lime-300">{formatMinutes(remainingCap)}</span>
+                </p>
+              </div>
+
+              <form onSubmit={handleManualAddStudyMinutes} className="space-y-3 text-xs">
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-400 mb-1">教科（任意）</label>
+                  <select
+                    value={manualAddSubject}
+                    onChange={(e) => setManualAddSubject(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold"
+                  >
+                    <option value="">未分類</option>
+                    {SUBJECT_OPTIONS.map((opt) => (
+                      <option key={opt.id} value={opt.id}>{opt.label}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-400 mb-1">時間</label>
+                    <select
+                      value={manualAddHours}
+                      onChange={(e) => setManualAddHours(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-black text-center"
+                    >
+                      {[...Array(13)].map((_, h) => (
+                        <option key={h} value={String(h)}>{h}時間</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-400 mb-1">分</label>
+                    <input
+                      type="number"
+                      min="0"
+                      max="59"
+                      value={manualAddMins}
+                      onChange={(e) => setManualAddMins(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-lime-300 font-black text-center"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setShowManualAddModal(false)}
+                    className="flex-1 py-3 rounded-2xl bg-slate-800 text-slate-300 font-bold"
+                  >
+                    キャンセル
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={remainingCap <= 0}
+                    className="flex-1 py-3 rounded-2xl bg-gradient-to-r from-cyan-400 to-lime-400 text-slate-950 font-black shadow-lg disabled:opacity-50"
+                  >
+                    記録を追加する
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* 学習セッション結果モーダル */}
       {sessionResultModal && (
