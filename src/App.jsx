@@ -4102,6 +4102,7 @@ function ButsuminStudyMain() {
   const [manualAddHours, setManualAddHours] = useState('0');
   const [manualAddMins, setManualAddMins] = useState('30');
   const [manualAddSubject, setManualAddSubject] = useState('');
+  const [manualAddDateKey, setManualAddDateKey] = useState(() => getDateKey(0));
   const [selectedDexStageNum, setSelectedDexStageNum] = useState(null);
   const [pendingEvolutionQueue, setPendingEvolutionQueue] = useState([]);
   const [activeEvolutionQueue, setActiveEvolutionQueue] = useState([]);
@@ -5786,7 +5787,7 @@ function ButsuminStudyMain() {
   };
 
   const commitTimerStudyMinutes = useCallback(
-    ({ earnedMins, sourceMode = 'stopwatch', isCountdownFinish = false }) => {
+    ({ earnedMins, sourceMode = 'stopwatch', isCountdownFinish = false, targetDateKey = '' }) => {
       if (!meRecord) return;
       const safeMins = Math.max(0, Math.floor(Number(earnedMins) || 0));
       if (safeMins <= 0) {
@@ -5799,13 +5800,20 @@ function ButsuminStudyMain() {
       const goalMins = normalizeGoalHoursMinutes(meRecord.customStreakGoalMinutes || baseGoalMins, baseGoalMins);
       const ptsPerMin = eco.pointsPerMinute;
 
+      const todayKey = getDateKey(0);
+      const effectiveDateKey = targetDateKey || todayKey;
+      const isToday = effectiveDateKey === todayKey;
+
       const bt = appConfig.bonusTime;
-      const sessionEndMs = Date.now();
+      const sessionEndMs = isToday
+        ? Date.now()
+        : parseDateKeyToLocalMiddayMs(effectiveDateKey) || Date.now();
       const sessionStartMs = sessionEndMs - safeMins * 60 * 1000;
-      const hasManualBonusWindow = bt && bt.isActive && bt.startTimeMs && bt.endTimeMs && bt.endTimeMs > bt.startTimeMs;
+      const hasManualBonusWindow =
+        isToday && bt && bt.isActive && bt.startTimeMs && bt.endTimeMs && bt.endTimeMs > bt.startTimeMs;
       const manualMult = hasManualBonusWindow ? Math.max(1.1, Number(bt.multiplier) || 2) : 1;
 
-      const morningWin = getWeekdayMorningBonusState(sessionEndMs);
+      const morningWin = isToday ? getWeekdayMorningBonusState(sessionEndMs) : { isActive: false };
       const hasMorningBonusWindow = morningWin.isActive && morningWin.startTimeMs && morningWin.endTimeMs;
 
       const manualOverlapMs = hasManualBonusWindow
@@ -5824,14 +5832,17 @@ function ButsuminStudyMain() {
       const normalMins = Math.max(0, safeMins - bonusMins);
       const currentMultiplier = bonusMins > 0 ? bonusMultiplierValue : 1;
 
-      const todayKey = getDateKey(0);
       const yesterdayKey = getDateKey(-1);
       const weekKey = getWeekKey();
       const monthKey = getMonthKey();
       const fiscalKey = getFiscalYearKey();
 
       const prevTodayMins = meRecord.lastStudyDate === todayKey ? meRecord.todayMinutes || 0 : 0;
-      const newTodayMins = prevTodayMins + safeMins;
+      const newTodayMins = isToday ? prevTodayMins + safeMins : prevTodayMins;
+      const prevDateMins = isToday
+        ? prevTodayMins
+        : Number(meRecord.dailyMinutesMap?.[effectiveDateKey]) || 0;
+      const newDateMins = prevDateMins + safeMins;
 
       const rawBasePoints = safeMins * ptsPerMin;
       const normalPoints = normalMins * ptsPerMin;
@@ -5839,12 +5850,12 @@ function ButsuminStudyMain() {
       const gainedPoints = normalPoints + bonusPoints;
       const bonusExtraPoints = Math.max(0, gainedPoints - rawBasePoints);
 
-      const prevTimeCoins = calcDailyMilestoneCoinsWithConfig(prevTodayMins, eco);
-      const newTimeCoins = calcDailyMilestoneCoinsWithConfig(newTodayMins, eco);
+      const prevTimeCoins = calcDailyMilestoneCoinsWithConfig(prevDateMins, eco);
+      const newTimeCoins = calcDailyMilestoneCoinsWithConfig(newDateMins, eco);
       const timeMilestoneCoins = Math.max(0, newTimeCoins - prevTimeCoins);
 
       const unlockedMilestones = eco.timeMilestones.filter(
-        (m) => prevTodayMins < m.minutes && newTodayMins >= m.minutes
+        (m) => prevDateMins < m.minutes && newDateMins >= m.minutes
       );
 
       let streakBonusCoins = 0;
@@ -5871,7 +5882,7 @@ function ButsuminStudyMain() {
       let newStreak = currentPersonalStreak;
       let nextStreakAchievedDate = meRecord.lastStreakAchievedDate || '';
 
-      if (prevTodayMins < goalMins && newTodayMins >= goalMins) {
+      if (isToday && prevTodayMins < goalMins && newTodayMins >= goalMins) {
         streakIncreased = true;
         const prevAnchor = meRecord.lastStreakAchievedDate || (meRecord.streakDays > 0 ? meRecord.lastStudyDate : '');
         if (prevAnchor === yesterdayKey) {
@@ -5901,6 +5912,28 @@ function ButsuminStudyMain() {
       const nextProg = getProgressionByPoints(newTotalPoints, resolvedStages);
       const newHighestLevel = Math.max(meRecord.highestLevel || 1, nextProg.level);
       const newHighestStage = Math.max(meRecord.highestStage || 1, nextProg.currentStage.stageNumber);
+
+      const newLog = sanitizeStudyLog({
+        id: `log_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        timestamp: sessionEndMs,
+        dateKey: effectiveDateKey,
+        type: 'study',
+        mode: sourceMode === 'countdown' ? 'countdown' : sourceMode === 'manual' ? 'manual' : 'stopwatch',
+        subject: selectedSubject,
+        minutes: safeMins,
+        points: gainedPoints,
+        basePoints: rawBasePoints,
+        note:
+          bonusMins > 0
+            ? `${bonusLabel} ${bonusMultiplierValue}倍（${bonusMins}分適用 / +${bonusExtraPoints}pt）`
+            : isToday
+            ? ''
+            : `手動追加（${effectiveDateKey}）`
+      });
+
+      const nextDailyMap = { ...(meRecord.dailyMinutesMap || {}) };
+      nextDailyMap[effectiveDateKey] = (Number(nextDailyMap[effectiveDateKey]) || 0) + safeMins;
+
       const resolvedBranchId =
         meRecord.evolutionBranch && EVOLUTION_BRANCHES[meRecord.evolutionBranch]
           ? meRecord.evolutionBranch
@@ -5924,25 +5957,6 @@ function ButsuminStudyMain() {
         }
       }
 
-      const newLog = sanitizeStudyLog({
-        id: `log_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        timestamp: Date.now(),
-        dateKey: todayKey,
-        type: 'study',
-        mode: sourceMode === 'countdown' ? 'countdown' : 'stopwatch',
-        subject: selectedSubject,
-        minutes: safeMins,
-        points: gainedPoints,
-        basePoints: rawBasePoints,
-        note:
-          bonusMins > 0
-            ? `${bonusLabel} ${bonusMultiplierValue}倍（${bonusMins}分適用 / +${bonusExtraPoints}pt）`
-            : ''
-      });
-
-      const nextDailyMap = { ...(meRecord.dailyMinutesMap || {}) };
-      nextDailyMap[todayKey] = (nextDailyMap[todayKey] || 0) + safeMins;
-
       // スタディプラス風タイムライン（studyFeed）へ自動投稿（公開ONのときのみ）
       if (firebaseDb && meRecord.shareToStudyFeed !== false) {
         const feedPayload = {
@@ -5957,13 +5971,18 @@ function ButsuminStudyMain() {
           points: gainedPoints,
           comment: '',
           timestamp: newLog.timestamp,
-          dateKey: todayKey,
+          dateKey: effectiveDateKey,
           likedByIds: []
         };
         setDoc(doc(firebaseDb, 'studyFeed', newLog.id), feedPayload, { merge: true }).catch((err) => {
           console.warn('Firestore studyFeed post error:', err);
         });
       }
+
+      const nextLastStudyDate =
+        !meRecord.lastStudyDate || effectiveDateKey >= meRecord.lastStudyDate
+          ? effectiveDateKey
+          : meRecord.lastStudyDate;
 
       upsertStudent(meRecord.id, {
         totalPoints: newTotalPoints,
@@ -5977,9 +5996,9 @@ function ButsuminStudyMain() {
         totalCoinsEarned: (meRecord.totalCoinsEarned || 0) + totalEarnedCoins,
         totalMinutes: (meRecord.totalMinutes || 0) + safeMins,
         todayMinutes: newTodayMins,
-        lastStudyDate: todayKey,
-        poopCleanedDate: todayKey,
-        revivedDate: todayKey,
+        lastStudyDate: nextLastStudyDate,
+        poopCleanedDate: isToday ? todayKey : meRecord.poopCleanedDate,
+        revivedDate: isToday ? todayKey : meRecord.revivedDate,
         lastStreakAchievedDate: nextStreakAchievedDate,
         streakDays: baseGoalMins === goalMins ? newStreak : meRecord.streakDays || 0,
         longestStreakDays: Math.max(meRecord.longestStreakDays || 0, newStreak),
@@ -6020,7 +6039,7 @@ function ButsuminStudyMain() {
         streakBonusCoins,
         totalEarnedCoins,
         newCoinsBalance,
-        newTodayMins,
+        newTodayMins: newDateMins,
         goalMins,
         streakIncreased,
         newStreak,
@@ -6112,7 +6131,7 @@ function ButsuminStudyMain() {
   }, [isRunning, timerMode, targetMinutes, cancelTimerOver12Hours, handleStopAndRecord]);
 
   // ==========================================
-  // 16-2. タイマー忘れ対策：手動で勉強時間を追加（1日上限12時間＝720分）
+  // 16-2. タイマー忘れ対策：手動で勉強時間を追加（今日〜3日前まで・1日上限12時間＝720分）
   // ==========================================
   const handleManualAddStudyMinutes = (e) => {
     if (e) e.preventDefault();
@@ -6125,16 +6144,24 @@ function ButsuminStudyMain() {
     }
 
     const todayKey = getDateKey(0);
-    const prevTodayMins = meRecord.lastStudyDate === todayKey ? meRecord.todayMinutes || 0 : 0;
+    const allowedDateKeys = [getDateKey(0), getDateKey(-1), getDateKey(-2), getDateKey(-3)];
+    const targetDateKey = allowedDateKeys.includes(manualAddDateKey) ? manualAddDateKey : todayKey;
+
+    const prevDateMins =
+      targetDateKey === todayKey
+        ? meRecord.lastStudyDate === todayKey
+          ? meRecord.todayMinutes || 0
+          : 0
+        : Number(meRecord.dailyMinutesMap?.[targetDateKey]) || 0;
     const DAILY_MAX_MINS = 12 * 60; // 1日12時間上限
-    const remainingCap = Math.max(0, DAILY_MAX_MINS - prevTodayMins);
+    const remainingCap = Math.max(0, DAILY_MAX_MINS - prevDateMins);
 
     if (remainingCap <= 0) {
-      showToast('本日の学習時間がすでに上限の12時間に達しています', 'error');
+      showToast(`${targetDateKey} の学習時間がすでに上限の12時間に達しています`, 'error');
       return;
     }
     if (addMins > remainingCap) {
-      showToast(`1日12時間（720分）まで追加できます。本日の残り追加可能枠は ${remainingCap}分 です`, 'error');
+      showToast(`1日12時間（720分）まで追加できます。${targetDateKey} の残り追加可能枠は ${remainingCap}分 です`, 'error');
       return;
     }
 
@@ -6144,11 +6171,17 @@ function ButsuminStudyMain() {
     }
 
     // 記録処理を実行
-    commitTimerStudyMinutes({ earnedMins: addMins, sourceMode: 'manual', isCountdownFinish: false });
+    commitTimerStudyMinutes({
+      earnedMins: addMins,
+      sourceMode: 'manual',
+      isCountdownFinish: false,
+      targetDateKey
+    });
     setShowManualAddModal(false);
     setManualAddHours('0');
     setManualAddMins('30');
-    showToast(`手動で ${formatMinutes(addMins)} の学習を追加しました！`, 'success');
+    setManualAddDateKey(todayKey);
+    showToast(`${targetDateKey} に ${formatMinutes(addMins)} の学習を追加しました！`, 'success');
   };
 
   // ==========================================
@@ -8268,10 +8301,11 @@ function ButsuminStudyMain() {
                     type="button"
                     onClick={() => {
                       setManualAddSubject(selectedSubject || '');
+                      setManualAddDateKey(getDateKey(0));
                       setShowManualAddModal(true);
                     }}
                     className="px-2.5 py-3 rounded-2xl bg-cyan-950/80 hover:bg-cyan-900 border border-cyan-500/40 text-cyan-200 text-xs font-bold flex items-center gap-1 shrink-0 transition"
-                    title="タイマーを押し忘れた分を手動で追加（1日最大12時間）"
+                    title="タイマーを押し忘れた分を手動で追加（今日〜3日前まで・1日最大12時間）"
                   >
                     <Plus className="w-4 h-4 text-cyan-300" />
                     <span>手動追加</span>
@@ -8948,64 +8982,62 @@ function ButsuminStudyMain() {
                   return (
                     <div
                       key={item.id}
-                      className="bg-slate-900 border border-slate-800 rounded-3xl p-3.5 space-y-2.5 shadow"
+                      className="bg-slate-900 border border-slate-800 rounded-2xl px-3 py-2 space-y-1.5 shadow"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="flex items-center gap-2 min-w-0">
                           <ButsuminArt
                             stageNumber={feedStage.stageNumber}
-                            size={40}
+                            size={30}
                             animate={false}
                             customImageUrl={feedStage.customImageUrl || null}
                             equippedSecret={feedSecret}
                           />
                           <div className="min-w-0">
-                            <div className="flex items-center gap-1.5">
-                              <span className="px-1.5 py-0.5 rounded bg-slate-800 text-blue-300 text-[10px] font-bold shrink-0">
+                            <div className="flex items-center gap-1">
+                              <span className="px-1.5 py-0.2 rounded bg-slate-800 text-blue-300 text-[9px] font-bold shrink-0">
                                 {item.grade || '高1'}
                               </span>
-                              <p className="text-xs font-black text-white truncate">{item.nickname}</p>
+                              <p className="text-[11px] font-black text-white truncate">{item.nickname}</p>
+                              <span className="text-[9px] text-slate-500 shrink-0">
+                                {formatDateTimeJp(item.timestamp)}
+                              </span>
                             </div>
-                            <p className="text-[10px] text-slate-400 mt-0.5">
-                              {formatDateTimeJp(item.timestamp)}
-                            </p>
                           </div>
                         </div>
-                        <span className={`px-2 py-0.5 rounded-lg border text-[10px] font-extrabold shrink-0 ${subjMeta.badge}`}>
+                        <span className={`px-1.5 py-0.5 rounded-md border text-[9px] font-extrabold shrink-0 ${subjMeta.badge}`}>
                           {subjMeta.label}
                         </span>
                       </div>
 
-                      <div className="bg-slate-950/80 border border-slate-800 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2">
-                        <span className="text-sm font-black text-white">
-                          {formatMinutes(item.minutes)} 勉強しました！
-                        </span>
-                        <span className="text-xs font-black text-lime-400 shrink-0">
-                          +{formatPoints(item.points)} pt
-                        </span>
-                      </div>
-
-                      {item.comment && (
-                        <p className="text-xs text-slate-200 leading-relaxed whitespace-pre-wrap px-1">
-                          {item.comment}
-                        </p>
-                      )}
-
-                      <div className="flex items-center justify-end pt-0.5">
+                      <div className="flex items-center justify-between gap-2 bg-slate-950/75 border border-slate-800/80 rounded-xl px-2.5 py-1.5">
+                        <div className="flex items-baseline gap-1.5 min-w-0">
+                          <span className="text-xs font-black text-white truncate">
+                            {formatMinutes(item.minutes)}
+                          </span>
+                          <span className="text-[10px] font-black text-lime-400 shrink-0">
+                            +{formatPoints(item.points)}pt
+                          </span>
+                        </div>
                         <button
                           type="button"
                           onClick={() => handleToggleLikeFeedItem(item)}
-                          className={`px-3.5 py-1.5 rounded-full border text-xs font-black flex items-center gap-1.5 transition active:scale-95 ${
+                          className={`px-2.5 py-1 rounded-full border text-[10px] font-black flex items-center gap-1 transition active:scale-95 shrink-0 ${
                             isLikedByMe
                               ? 'bg-pink-500/20 border-pink-400/60 text-pink-300'
-                              : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-pink-300 hover:border-pink-400/40'
+                              : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-pink-300 hover:border-pink-400/40'
                           }`}
                         >
-                          <Heart className={`w-3.5 h-3.5 ${isLikedByMe ? 'fill-pink-400 text-pink-400' : ''}`} />
-                          <span>いいね</span>
+                          <Heart className={`w-3 h-3 ${isLikedByMe ? 'fill-pink-400 text-pink-400' : ''}`} />
                           <span className="font-mono">{likedByIds.length}</span>
                         </button>
                       </div>
+
+                      {item.comment && (
+                        <p className="text-[11px] text-slate-200 leading-snug whitespace-pre-wrap px-0.5">
+                          {item.comment}
+                        </p>
+                      )}
                     </div>
                   );
                 })
@@ -11014,32 +11046,50 @@ function ButsuminStudyMain() {
                 </button>
               ))}
             </div>
-            <div className="flex items-center gap-2">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleReduceMinutes(parseInt(customReduceMins, 10) || 0);
+              }}
+              className="flex items-center gap-2 pt-1"
+            >
               <input
                 type="number"
                 min="1"
-                max="1440"
+                max="720"
                 value={customReduceMins}
                 onChange={(e) => setCustomReduceMins(e.target.value)}
                 className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white text-xs font-black text-center"
               />
+              <span className="text-xs text-slate-400 font-bold shrink-0">分</span>
               <button
-                type="button"
-                onClick={() => handleReduceMinutes(parseInt(customReduceMins, 10) || 0)}
-                className="px-4 py-2 rounded-xl bg-rose-500 text-white text-xs font-black"
+                type="submit"
+                className="px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-black shrink-0"
               >
-                差し引く
+                減算する
               </button>
-            </div>
+            </form>
           </div>
         </div>
       )}
 
-      {/* 手動追加モーダル（1日上限12時間） */}
+      {/* 手動追加モーダル（今日〜3日前まで・1日上限12時間） */}
       {showManualAddModal && meRecord && (() => {
         const todayKey = getDateKey(0);
-        const todayRecorded = meRecord.lastStudyDate === todayKey ? meRecord.todayMinutes || 0 : 0;
-        const remainingCap = Math.max(0, 720 - todayRecorded);
+        const dateOptions = [
+          { key: getDateKey(0), label: `今日 (${getDateKey(0)})` },
+          { key: getDateKey(-1), label: `昨日 (${getDateKey(-1)})` },
+          { key: getDateKey(-2), label: `2日前 (${getDateKey(-2)})` },
+          { key: getDateKey(-3), label: `3日前 (${getDateKey(-3)})` }
+        ];
+        const selectedKey = dateOptions.some((o) => o.key === manualAddDateKey) ? manualAddDateKey : todayKey;
+        const dateRecorded =
+          selectedKey === todayKey
+            ? meRecord.lastStudyDate === todayKey
+              ? meRecord.todayMinutes || 0
+              : 0
+            : Number(meRecord.dailyMinutesMap?.[selectedKey]) || 0;
+        const remainingCap = Math.max(0, 720 - dateRecorded);
         return (
           <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
             <div className="w-full max-w-sm bg-slate-900 border-2 border-cyan-400/60 rounded-3xl p-5 space-y-3.5 shadow-2xl">
@@ -11058,13 +11108,26 @@ function ButsuminStudyMain() {
               </div>
 
               <div className="bg-slate-950/85 border border-slate-800 rounded-2xl p-3 text-[11px] text-slate-300 space-y-1">
-                <p>タイマーを押し忘れた分を今日（{todayKey}）の記録に追加できます。</p>
+                <p>タイマーを押し忘れた分を「今日〜3日前」の記録に追加できます。</p>
                 <p className="font-bold text-cyan-300">
-                  1日の上限は12時間（720分）です。残り追加可能：<span className="text-lime-300">{formatMinutes(remainingCap)}</span>
+                  1日の上限は12時間（720分）です。{selectedKey} の残り追加可能：<span className="text-lime-300">{formatMinutes(remainingCap)}</span>
                 </p>
               </div>
 
               <form onSubmit={handleManualAddStudyMinutes} className="space-y-3 text-xs">
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-400 mb-1">日付（3日以内）</label>
+                  <select
+                    value={selectedKey}
+                    onChange={(e) => setManualAddDateKey(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-cyan-500/40 text-cyan-200 font-bold"
+                  >
+                    {dateOptions.map((opt) => (
+                      <option key={opt.key} value={opt.key}>{opt.label}</option>
+                    ))}
+                  </select>
+                </div>
+
                 <div>
                   <label className="block text-[10px] font-bold text-slate-400 mb-1">教科（任意）</label>
                   <select
