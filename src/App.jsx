@@ -6937,6 +6937,13 @@ function ButsuminStudyMain() {
                             {student.grade || '高1'}
                           </span>
                           <p className="text-base font-black text-white truncate">{student.nickname}</p>
+                          {Boolean(student.isStudying) &&
+                            nowMs - (Number(student.studyingUpdatedAt) || 0) < 5 * 60 * 1000 && (
+                              <span
+                                className="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)] animate-pulse shrink-0"
+                                title="現在勉強中（オンライン）"
+                              />
+                            )}
                         </div>
                           <p className="text-[11px] text-slate-400 font-bold mt-0.5">
                             Lv.{stProg.level} • 累計 {formatMinutes(student.totalMinutes || 0)}
@@ -9196,6 +9203,13 @@ function ButsuminStudyMain() {
                             {student.grade || '高1'}
                           </span>
                           <p className="text-sm font-bold text-white truncate">{student.nickname}</p>
+                          {Boolean(student.isStudying) &&
+                            nowMs - (Number(student.studyingUpdatedAt) || 0) < 5 * 60 * 1000 && (
+                              <span
+                                className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)] animate-pulse shrink-0"
+                                title="現在勉強中（オンライン）"
+                              />
+                            )}
                         </div>
                         <p className="text-[11px] text-slate-400 mt-0.5">
                           Lv.{stProg.level} • {formatMinutes(student.totalMinutes || 0)}
