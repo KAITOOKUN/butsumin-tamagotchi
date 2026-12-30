@@ -964,6 +964,9 @@ const sanitizeStudentRecord = (raw) => {
     feedCount: Math.max(0, Number(raw.feedCount) || 0),
     fullness: Math.max(0, Math.min(100, Number(raw.fullness ?? 70))),
     totalMinutes: Math.max(0, Number(raw.totalMinutes) || 0),
+    weeklyMinutes: Math.max(0, Number(raw.weeklyMinutes) || 0),
+    monthlyMinutes: Math.max(0, Number(raw.monthlyMinutes) || 0),
+    fiscalYearMinutes: Math.max(0, Number(raw.fiscalYearMinutes) || 0),
     todayMinutes: Math.max(0, Number(raw.todayMinutes) || 0),
     streakDays: Math.max(0, Number(raw.streakDays) || 0),
     longestStreakDays: Math.max(0, Number(raw.longestStreakDays) || 0),
@@ -1141,6 +1144,9 @@ const syncStudentRecordToFirestore = async (record) => {
     lastMonthKey: record.lastMonthKey,
     lastFiscalYearKey: record.lastFiscalYearKey,
     totalMinutes: record.totalMinutes,
+    weeklyMinutes: record.weeklyMinutes || 0,
+    monthlyMinutes: record.monthlyMinutes || 0,
+    fiscalYearMinutes: record.fiscalYearMinutes || 0,
     level: record.level,
     stageNumber: record.stageNumber,
     highestStage: record.highestStage,
@@ -3833,6 +3839,9 @@ function ButsuminStudyMain() {
               monthlyPoints: Math.max(Number(existing.monthlyPoints) || 0, Number(rem.monthlyPoints) || 0),
               fiscalYearPoints: Math.max(Number(existing.fiscalYearPoints) || 0, Number(rem.fiscalYearPoints) || 0),
               totalMinutes: Math.max(Number(existing.totalMinutes) || 0, Number(rem.totalMinutes) || 0),
+              weeklyMinutes: Math.max(Number(existing.weeklyMinutes) || 0, Number(rem.weeklyMinutes) || 0),
+              monthlyMinutes: Math.max(Number(existing.monthlyMinutes) || 0, Number(rem.monthlyMinutes) || 0),
+              fiscalYearMinutes: Math.max(Number(existing.fiscalYearMinutes) || 0, Number(rem.fiscalYearMinutes) || 0),
               level: Math.max(Number(existing.level) || 1, Number(rem.level) || 1),
               stageNumber: Math.max(Number(existing.stageNumber) || 1, Number(rem.stageNumber) || 1),
               highestStage: Math.max(Number(existing.highestStage) || 1, Number(rem.highestStage) || 1),
@@ -4198,6 +4207,7 @@ function ButsuminStudyMain() {
   const [toastMessage, setToastMessage] = useState(null);
   const [loginBonusModal, setLoginBonusModal] = useState(null);
   const loginBonusCheckedRef = useRef('');
+  const periodMinutesBackfillRef = useRef('');
   const [showReduceModal, setShowReduceModal] = useState(false);
   const [customReduceMins, setCustomReduceMins] = useState('30');
   const [showManualAddModal, setShowManualAddModal] = useState(false);
@@ -4713,6 +4723,63 @@ function ButsuminStudyMain() {
       isBigDay: nextDay === 3
     });
   }, [meRecord, eggCeremonyData, authUid, hasLoadedActiveStudentFromCloud, upsertStudent]);
+
+  // 既存の dailyMinutesMap から「今週・今月・年度」の累計勉強時間を自動再計算して同期（開いた人から順に過去分を埋める）
+  useEffect(() => {
+    if (!meRecord || eggCeremonyData) return;
+    if (firebaseDb && authUid && !hasLoadedActiveStudentFromCloud) return;
+
+    const weekKey = getWeekKey();
+    const monthKey = getMonthKey();
+    const fiscalKey = getFiscalYearKey();
+    const fiscalYearStartYear = getSchoolFiscalYear();
+    const fiscalStartKey = `${fiscalYearStartYear}-04-01`;
+
+    const checkKey = `${meRecord.id}:${weekKey}:${monthKey}:${fiscalKey}`;
+    if (periodMinutesBackfillRef.current === checkKey) return;
+
+    const map = meRecord.dailyMinutesMap || {};
+    let calcWeeklyMins = 0;
+    let calcMonthlyMins = 0;
+    let calcFiscalMins = 0;
+
+    Object.entries(map).forEach(([dateKey, rawMins]) => {
+      const mins = Math.max(0, Number(rawMins) || 0);
+      if (mins <= 0 || typeof dateKey !== 'string') return;
+      if (dateKey >= weekKey) calcWeeklyMins += mins;
+      if (dateKey.slice(0, 7) === monthKey) calcMonthlyMins += mins;
+      if (dateKey >= fiscalStartKey) calcFiscalMins += mins;
+    });
+
+    const curWeeklyMins = meRecord.lastWeekKey === weekKey ? Number(meRecord.weeklyMinutes) || 0 : 0;
+    const curMonthlyMins = meRecord.lastMonthKey === monthKey ? Number(meRecord.monthlyMinutes) || 0 : 0;
+    const curFiscalMins = meRecord.lastFiscalYearKey === fiscalKey ? Number(meRecord.fiscalYearMinutes) || 0 : 0;
+
+    const nextWeeklyMins = Math.max(curWeeklyMins, calcWeeklyMins);
+    const nextMonthlyMins = Math.max(curMonthlyMins, calcMonthlyMins);
+    const nextFiscalMins = Math.max(curFiscalMins, calcFiscalMins);
+
+    periodMinutesBackfillRef.current = checkKey;
+
+    if (
+      nextWeeklyMins > curWeeklyMins ||
+      nextMonthlyMins > curMonthlyMins ||
+      nextFiscalMins > curFiscalMins ||
+      meRecord.lastWeekKey !== weekKey ||
+      meRecord.lastMonthKey !== monthKey ||
+      meRecord.lastFiscalYearKey !== fiscalKey
+    ) {
+      upsertStudent(meRecord.id, {
+        weeklyMinutes: nextWeeklyMins,
+        monthlyMinutes: nextMonthlyMins,
+        fiscalYearMinutes: nextFiscalMins,
+        lastWeekKey: weekKey,
+        lastMonthKey: monthKey,
+        lastFiscalYearKey: fiscalKey
+      });
+    }
+  }, [meRecord, eggCeremonyData, authUid, hasLoadedActiveStudentFromCloud, upsertStudent]);
+
   const handleRedeemSecretForCard = useCallback(
     (e, secretObj) => {
       e.preventDefault();
@@ -6078,6 +6145,13 @@ function ButsuminStudyMain() {
       const prevFiscalPoints = meRecord.lastFiscalYearKey === fiscalKey ? meRecord.fiscalYearPoints || 0 : 0;
       const newFiscalPoints = prevFiscalPoints + gainedPoints;
 
+      const prevWeeklyMins = meRecord.lastWeekKey === weekKey ? meRecord.weeklyMinutes || 0 : 0;
+      const newWeeklyMins = prevWeeklyMins + safeMins;
+      const prevMonthlyMins = meRecord.lastMonthKey === monthKey ? meRecord.monthlyMinutes || 0 : 0;
+      const newMonthlyMins = prevMonthlyMins + safeMins;
+      const prevFiscalMins = meRecord.lastFiscalYearKey === fiscalKey ? meRecord.fiscalYearMinutes || 0 : 0;
+      const newFiscalMins = prevFiscalMins + safeMins;
+
       const prevProg = getProgressionByPoints(prevTotalPoints, resolvedStages);
       const nextProg = getProgressionByPoints(newTotalPoints, resolvedStages);
       const newHighestLevel = Math.max(meRecord.highestLevel || 1, nextProg.level);
@@ -6166,6 +6240,9 @@ function ButsuminStudyMain() {
         coins: newCoinsBalance,
         totalCoinsEarned: (meRecord.totalCoinsEarned || 0) + totalEarnedCoins,
         totalMinutes: (meRecord.totalMinutes || 0) + safeMins,
+        weeklyMinutes: newWeeklyMins,
+        monthlyMinutes: newMonthlyMins,
+        fiscalYearMinutes: newFiscalMins,
         todayMinutes: newTodayMins,
         lastStudyDate: nextLastStudyDate,
         poopCleanedDate: shouldAutoRecover ? todayKey : meRecord.poopCleanedDate,
@@ -6880,6 +6957,17 @@ function ButsuminStudyMain() {
         const validWeekly = s.lastWeekKey === currentWeekKey ? s.weeklyPoints || 0 : 0;
         const validMonthly = s.lastMonthKey === currentMonthKey ? s.monthlyPoints || 0 : 0;
         const validFiscal = s.lastFiscalYearKey === currentFiscalYearKey ? s.fiscalYearPoints || 0 : 0;
+        const validWeeklyMins = s.lastWeekKey === currentWeekKey ? s.weeklyMinutes || 0 : 0;
+        const validMonthlyMins = s.lastMonthKey === currentMonthKey ? s.monthlyMinutes || 0 : 0;
+        const validFiscalMins = s.lastFiscalYearKey === currentFiscalYearKey ? s.fiscalYearMinutes || 0 : 0;
+        const periodMinutes =
+          rankingPeriod === 'weekly'
+            ? validWeeklyMins
+            : rankingPeriod === 'monthly'
+            ? validMonthlyMins
+            : rankingPeriod === 'fiscalYear'
+            ? validFiscalMins
+            : s.totalMinutes || 0;
         const displayPoints =
           rankingPeriod === 'weekly'
             ? validWeekly
@@ -6905,6 +6993,7 @@ function ButsuminStudyMain() {
         return {
           ...s,
           displayPoints,
+          periodMinutes,
           stProg,
           stCare,
           stEquippedSecret,
@@ -6954,7 +7043,7 @@ function ButsuminStudyMain() {
       const entry = map.get(key);
       entry.memberCount += 1;
       entry.totalPoints += Number(s.displayPoints) || 0;
-      entry.totalMinutes += Number(s.totalMinutes) || 0;
+      entry.totalMinutes += Number(s.periodMinutes) || 0;
     });
 
     const list = Array.from(map.values()).map((c) => ({
@@ -9329,7 +9418,15 @@ function ButsuminStudyMain() {
                                 )}
                               </div>
                               <p className="text-[10px] text-slate-400 font-bold">
-                                {cls.memberCount}名 • 合計 {formatMinutes(cls.totalMinutes)}
+                                {cls.memberCount}名 •{' '}
+                                {rankingPeriod === 'weekly'
+                                  ? '今週累計'
+                                  : rankingPeriod === 'monthly'
+                                  ? '今月累計'
+                                  : rankingPeriod === 'fiscalYear'
+                                  ? '年度累計'
+                                  : '全期間累計'}{' '}
+                                {formatMinutes(cls.totalMinutes)}
                               </p>
                             </div>
                           </div>
