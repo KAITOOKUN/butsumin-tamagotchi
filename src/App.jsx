@@ -821,13 +821,13 @@ const evaluateCareCondition = (student, todayKey = getDateKey(0)) => {
   const cleanedToday = student.poopCleanedDate && diffDateKeysInDays(student.poopCleanedDate, todayKey) <= 1;
   const revivedToday = student.revivedDate && diffDateKeysInDays(student.revivedDate, todayKey) <= 1;
 
-  if (daysSinceStudy < 2) {
+  if (daysSinceStudy < 3) {
     return { condition: 'normal', hasPoop: false, daysSinceStudy };
   }
-  if (daysSinceStudy < 4) {
+  if (daysSinceStudy < 7) {
     return { condition: 'normal', hasPoop: !cleanedToday, daysSinceStudy };
   }
-  if (daysSinceStudy < 6) {
+  if (daysSinceStudy < 14) {
     return { condition: revivedToday ? 'normal' : 'sick', hasPoop: !cleanedToday, daysSinceStudy };
   }
   return { condition: revivedToday ? 'normal' : 'ghost', hasPoop: !cleanedToday, daysSinceStudy };
@@ -1148,6 +1148,9 @@ const syncStudentRecordToFirestore = async (record) => {
     equippedStageNumber: record.equippedStageNumber,
     unlockedSecretIds: record.unlockedSecretIds,
     showOnlineStatus: true,
+    poopCleanedDate: record.poopCleanedDate || '',
+    revivedDate: record.revivedDate || '',
+    lastStudyDate: record.lastStudyDate || '',
     updatedAt: record.updatedAt || Date.now()
   });
 
@@ -2831,7 +2834,7 @@ const AdminStudentFullEditorModal = ({
     } else if (preset === 'poop') {
       setForm((prev) => ({
         ...prev,
-        lastStudyDate: getDateKey(-2),
+        lastStudyDate: getDateKey(-3),
         revivedDate: '',
         poopCleanedDate: '',
         todayMinutes: '0'
@@ -2839,7 +2842,7 @@ const AdminStudentFullEditorModal = ({
     } else if (preset === 'sick') {
       setForm((prev) => ({
         ...prev,
-        lastStudyDate: getDateKey(-4),
+        lastStudyDate: getDateKey(-7),
         revivedDate: '',
         poopCleanedDate: '',
         todayMinutes: '0'
@@ -2847,7 +2850,7 @@ const AdminStudentFullEditorModal = ({
     } else if (preset === 'ghost') {
       setForm((prev) => ({
         ...prev,
-        lastStudyDate: getDateKey(-6),
+        lastStudyDate: getDateKey(-14),
         revivedDate: '',
         poopCleanedDate: '',
         todayMinutes: '0'
@@ -3267,7 +3270,21 @@ const AdminStudentFullEditorModal = ({
                       onClick={() => handleSimulateConditionPreset('poop')}
                       className="py-1.5 px-1 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200"
                     >
-                      2日(うんち)
+                      3日(うんち)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSimulateConditionPreset('sick')}
+                      className="py-1.5 px-1 rounded-xl bg-blue-500/20 hover:bg-blue-500/30 border border-blue-400/40 text-blue-200"
+                    >
+                      7日(風邪+💩)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSimulateConditionPreset('ghost')}
+                      className="py-1.5 px-1 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 border border-purple-400/40 text-purple-200"
+                    >
+                      14日(おばけ+💩)
                     </button>
                     <button
                       type="button"
@@ -3715,6 +3732,7 @@ function ButsuminStudyMain() {
   const [allStudents, setAllStudents] = useState(() => readStudentsFromLocal());
   const [appConfig, setAppConfig] = useState(() => readAppConfigFromLocal());
   const [cloudSyncStatus, setCloudSyncStatus] = useState('connecting');
+  const [hasLoadedActiveStudentFromCloud, setHasLoadedActiveStudentFromCloud] = useState(false);
   const [isLinkingRemote, setIsLinkingRemote] = useState(false);
   const [authUid, setAuthUid] = useState(null);
   const [showBootFallbackRegister, setShowBootFallbackRegister] = useState(false);
@@ -3826,15 +3844,29 @@ function ButsuminStudyMain() {
               streakDays: existing.streakDays,
               longestStreakDays: existing.longestStreakDays,
               customStreakGoalMinutes: existing.customStreakGoalMinutes,
-              lastStudyDate: existing.lastStudyDate,
+              lastStudyDate:
+                (rem.lastStudyDate || '') > (existing.lastStudyDate || '')
+                  ? rem.lastStudyDate
+                  : existing.lastStudyDate,
               lastStreakAchievedDate: existing.lastStreakAchievedDate,
-              poopCleanedDate: existing.poopCleanedDate,
-              revivedDate: existing.revivedDate,
+              poopCleanedDate:
+                (rem.poopCleanedDate || '') > (existing.poopCleanedDate || '')
+                  ? rem.poopCleanedDate
+                  : existing.poopCleanedDate,
+              revivedDate:
+                (rem.revivedDate || '') > (existing.revivedDate || '')
+                  ? rem.revivedDate
+                  : existing.revivedDate,
               lastLoginBonusDate: existing.lastLoginBonusDate,
               loginBonusCycleDay: existing.loginBonusCycleDay,
               studyLogs: existing.studyLogs,
               dailyMinutesMap: existing.dailyMinutesMap,
-              updatedAt: Math.max(Number(existing.updatedAt) || 0, Number(rem.updatedAt) || 0)
+              // 自分の詳細データ（studentsコレクション側）が古いままupdatedAtだけ新しくなると
+              // studentsの最新データが弾かれるため、自分のIDはexisting.updatedAtを維持する
+              updatedAt:
+                id === currentActiveId
+                  ? Number(existing.updatedAt) || 0
+                  : Math.max(Number(existing.updatedAt) || 0, Number(rem.updatedAt) || 0)
             };
             const merged = sanitizeStudentRecord(safeMerged);
             if (merged) nextMap.set(id, merged);
@@ -3861,6 +3893,7 @@ function ButsuminStudyMain() {
 
     let unsubActiveStudent = null;
     if (activeStudentId) {
+      setHasLoadedActiveStudentFromCloud(false);
       unsubActiveStudent = onSnapshot(
         doc(firebaseDb, 'students', activeStudentId),
         (snap) => {
@@ -3880,11 +3913,15 @@ function ButsuminStudyMain() {
               });
             }
           }
+          setHasLoadedActiveStudentFromCloud(true);
         },
         (err) => {
           console.error('Firestore activeStudent listener error:', err?.code || err?.message || err);
+          setHasLoadedActiveStudentFromCloud(true);
         }
       );
+    } else {
+      setHasLoadedActiveStudentFromCloud(true);
     }
 
     return () => {
@@ -4633,6 +4670,8 @@ function ButsuminStudyMain() {
   // ログインボーナス自動付与（1日目: 3コイン → 2日目: 3コイン → 3日目: 5コイン → 繰り返し）
   useEffect(() => {
     if (!meRecord || eggCeremonyData) return;
+    // クラウドから自分の最新データ(students)を受信するまでは自動付与＆上書き保存しない
+    if (firebaseDb && authUid && !hasLoadedActiveStudentFromCloud) return;
     const todayKey = getDateKey(0);
     const checkKey = `${meRecord.id}:${todayKey}`;
     if (loginBonusCheckedRef.current === checkKey) return;
@@ -4672,9 +4711,7 @@ function ButsuminStudyMain() {
       rewardCoins,
       isBigDay: nextDay === 3
     });
-  }, [meRecord, eggCeremonyData, upsertStudent]);
-
-  // 合言葉でシークレットキャラ解放
+  }, [meRecord, eggCeremonyData, authUid, hasLoadedActiveStudentFromCloud, upsertStudent]);
   const handleRedeemSecretForCard = useCallback(
     (e, secretObj) => {
       e.preventDefault();
@@ -5064,35 +5101,35 @@ function ButsuminStudyMain() {
       });
       showToast(`「${meRecord.nickname}」を元気な状態に切り替えました`, 'success');
     } else if (preset === 'poop') {
-      const d2 = getDateKey(-2);
+      const d3 = getDateKey(-3);
       upsertStudent(meRecord.id, {
-        registeredAt: (parseDateKeyToLocalMiddayMs(d2) || Date.now()) - 86400000,
-        lastStudyDate: d2,
+        registeredAt: (parseDateKeyToLocalMiddayMs(d3) || Date.now()) - 86400000,
+        lastStudyDate: d3,
         revivedDate: '',
         poopCleanedDate: '',
         todayMinutes: 0
       });
-      showToast('2日未自習（うんち出現）に切り替えました！タイマー画面で確認できます', 'info');
+      showToast('3日未自習（うんち出現）に切り替えました！タイマー画面で確認できます', 'info');
     } else if (preset === 'sick') {
-      const d4 = getDateKey(-4);
+      const d7 = getDateKey(-7);
       upsertStudent(meRecord.id, {
-        registeredAt: (parseDateKeyToLocalMiddayMs(d4) || Date.now()) - 86400000,
-        lastStudyDate: d4,
+        registeredAt: (parseDateKeyToLocalMiddayMs(d7) || Date.now()) - 86400000,
+        lastStudyDate: d7,
         revivedDate: '',
         poopCleanedDate: '',
         todayMinutes: 0
       });
-      showToast('4日放置（風邪ぶつみん＋うんち）に切り替えました！', 'info');
+      showToast('7日放置（風邪ぶつみん＋うんち）に切り替えました！', 'info');
     } else if (preset === 'ghost') {
-      const d6 = getDateKey(-6);
+      const d14 = getDateKey(-14);
       upsertStudent(meRecord.id, {
-        registeredAt: (parseDateKeyToLocalMiddayMs(d6) || Date.now()) - 86400000,
-        lastStudyDate: d6,
+        registeredAt: (parseDateKeyToLocalMiddayMs(d14) || Date.now()) - 86400000,
+        lastStudyDate: d14,
         revivedDate: '',
         poopCleanedDate: '',
         todayMinutes: 0
       });
-      showToast('6日放置（おばけぶつみん＋うんち）に切り替えました！', 'info');
+      showToast('14日放置（おばけぶつみん＋うんち）に切り替えました！', 'info');
     }
   };
 
@@ -5852,6 +5889,17 @@ function ButsuminStudyMain() {
       isRunning: true,
       startTimeMs: now
     });
+
+    // タイマースタート時点でお掃除＆風邪・おばけ状態から自動回復
+    if (meRecord && (careStatus.hasPoop || careStatus.condition !== 'normal')) {
+      const todayKey = getDateKey(0);
+      upsertStudent(meRecord.id, {
+        poopCleanedDate: todayKey,
+        revivedDate: todayKey
+      });
+      setHomeSpeechBubble('ピカピカ＆元気になったよ！一緒に頑張ろう♪');
+      setTimeout(() => setHomeSpeechBubble(''), 3200);
+    }
   };
 
   const handlePauseTimer = () => {
@@ -6104,6 +6152,7 @@ function ButsuminStudyMain() {
         !meRecord.lastStudyDate || effectiveDateKey >= meRecord.lastStudyDate
           ? effectiveDateKey
           : meRecord.lastStudyDate;
+      const shouldAutoRecover = isToday || diffDateKeysInDays(effectiveDateKey, todayKey) <= 3;
 
       upsertStudent(meRecord.id, {
         totalPoints: newTotalPoints,
@@ -6118,8 +6167,8 @@ function ButsuminStudyMain() {
         totalMinutes: (meRecord.totalMinutes || 0) + safeMins,
         todayMinutes: newTodayMins,
         lastStudyDate: nextLastStudyDate,
-        poopCleanedDate: isToday ? todayKey : meRecord.poopCleanedDate,
-        revivedDate: isToday ? todayKey : meRecord.revivedDate,
+        poopCleanedDate: shouldAutoRecover ? todayKey : meRecord.poopCleanedDate,
+        revivedDate: shouldAutoRecover ? todayKey : meRecord.revivedDate,
         lastStreakAchievedDate: nextStreakAchievedDate,
         streakDays: baseGoalMins === goalMins ? newStreak : meRecord.streakDays || 0,
         longestStreakDays: Math.max(meRecord.longestStreakDays || 0, newStreak),
@@ -7265,7 +7314,7 @@ function ButsuminStudyMain() {
                 </div>
 
                 <div className="pt-1 border-t border-slate-800/80 space-y-2">
-                  <p className="text-[11px] font-bold text-cyan-300">これまでの1日あたりの平均勉強時間（学校外の自習）</p>
+                  <p className="text-[11px] font-bold text-cyan-300">これまでの1日あたりの平均勉強時間（自習）</p>
                   <div className="grid grid-cols-2 gap-2.5">
                     <div className="bg-slate-900/90 p-2 rounded-xl border border-slate-800">
                       <span className="block text-[10px] font-bold text-slate-300 mb-1">平日の平均</span>
