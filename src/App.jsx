@@ -4163,7 +4163,8 @@ function ButsuminStudyMain() {
   // ランキングフィルター
   const [rankingPeriod, setRankingPeriod] = useState('weekly');
   const [rankingGradeFilter, setRankingGradeFilter] = useState('all');
-  const [rankingSubTab, setRankingSubTab] = useState('ranking'); // 'ranking' | 'timeline'
+  const [rankingSubTab, setRankingSubTab] = useState('ranking'); // 'ranking' | 'class' | 'timeline'
+  const [classRankingSortBy, setClassRankingSortBy] = useState('total'); // 'total' | 'average'
   const [studyFeedItems, setStudyFeedItems] = useState([]);
 
   // みんなの勉強タイムライン（Firestore: studyFeed）をリアルタイム購読
@@ -6927,6 +6928,62 @@ function ButsuminStudyMain() {
     return totalPoints;
   }, [rankingPeriod, weeklyPoints, monthlyPoints, fiscalYearPoints, totalPoints]);
 
+  // クラス対抗ランキング集計（学年×組ごと）
+  const classRankingList = useMemo(() => {
+    const map = new Map();
+    rankingList.forEach((s) => {
+      const grade = s.grade || '高1';
+      const classNum = s.classNum || '1組';
+      const key = `${grade}__${classNum}`;
+      if (!map.has(key)) {
+        map.set(key, {
+          key,
+          grade,
+          classNum,
+          label: `${grade} ${classNum}`,
+          memberCount: 0,
+          totalPoints: 0,
+          totalMinutes: 0,
+          isMyClass: Boolean(
+            meRecord &&
+            (meRecord.grade || '高1') === grade &&
+            (meRecord.classNum || '1組') === classNum
+          )
+        });
+      }
+      const entry = map.get(key);
+      entry.memberCount += 1;
+      entry.totalPoints += Number(s.displayPoints) || 0;
+      entry.totalMinutes += Number(s.totalMinutes) || 0;
+    });
+
+    const list = Array.from(map.values()).map((c) => ({
+      ...c,
+      avgPoints: c.memberCount > 0 ? Math.round(c.totalPoints / c.memberCount) : 0,
+      avgMinutes: c.memberCount > 0 ? Math.round(c.totalMinutes / c.memberCount) : 0
+    }));
+
+    list.sort((a, b) => {
+      if (classRankingSortBy === 'average') {
+        return b.avgPoints !== a.avgPoints ? b.avgPoints - a.avgPoints : b.totalPoints - a.totalPoints;
+      }
+      return b.totalPoints !== a.totalPoints ? b.totalPoints - a.totalPoints : b.avgPoints - a.avgPoints;
+    });
+
+    const topScore = list.length > 0 ? (classRankingSortBy === 'average' ? list[0].avgPoints : list[0].totalPoints) : 0;
+    return list.map((c, idx) => ({
+      ...c,
+      rank: idx + 1,
+      score: classRankingSortBy === 'average' ? c.avgPoints : c.totalPoints,
+      barPct: topScore > 0 ? Math.max(4, Math.round(((classRankingSortBy === 'average' ? c.avgPoints : c.totalPoints) / topScore) * 100)) : 0
+    }));
+  }, [rankingList, meRecord, classRankingSortBy]);
+
+  const myClassRankInfo = useMemo(
+    () => classRankingList.find((c) => c.isMyClass) || null,
+    [classRankingList]
+  );
+
   const filteredAdminStudents = useMemo(() => {
     const q = adminSearchQuery.trim().toLowerCase();
     const list = allStudents.filter((st) => {
@@ -9056,31 +9113,43 @@ function ButsuminStudyMain() {
          ========================================== */}
       {activeTab === 'ranking' && (
         <main className="flex-1 min-h-0 overflow-y-auto w-full px-2.5 pt-3 pb-4 space-y-3">
-          {/* サブタブ切り替え：ランキング / みんなの勉強 */}
-          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-900 border border-slate-800">
+          {/* サブタブ切り替え：個人ランキング / クラス対抗 / みんなの勉強 */}
+          <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-slate-900 border border-slate-800">
             <button
               type="button"
               onClick={() => setRankingSubTab('ranking')}
-              className={`py-2 rounded-xl text-xs font-extrabold transition flex items-center justify-center gap-1.5 ${
+              className={`py-2 px-1 rounded-xl text-[11px] font-extrabold transition flex items-center justify-center gap-1 ${
                 rankingSubTab === 'ranking'
                   ? 'bg-blue-600 text-white shadow'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              <Trophy className="w-3.5 h-3.5 text-amber-300" />
-              <span>ランキング</span>
+              <Trophy className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+              <span className="truncate">個人</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setRankingSubTab('class')}
+              className={`py-2 px-1 rounded-xl text-[11px] font-extrabold transition flex items-center justify-center gap-1 ${
+                rankingSubTab === 'class'
+                  ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 shadow'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">クラス対抗</span>
             </button>
             <button
               type="button"
               onClick={() => setRankingSubTab('timeline')}
-              className={`py-2 rounded-xl text-xs font-extrabold transition flex items-center justify-center gap-1.5 ${
+              className={`py-2 px-1 rounded-xl text-[11px] font-extrabold transition flex items-center justify-center gap-1 ${
                 rankingSubTab === 'timeline'
                   ? 'bg-pink-500 text-white shadow'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              <Heart className="w-3.5 h-3.5" />
-              <span>
+              <Heart className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">
                 みんなの勉強 (
                 {
                   studyFeedItems.filter((item) => {
@@ -9096,7 +9165,205 @@ function ButsuminStudyMain() {
             </button>
           </div>
 
-          {rankingSubTab === 'timeline' ? (
+          {rankingSubTab === 'class' ? (
+            <div className="space-y-3">
+              {/* 期間タブ */}
+              <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-slate-900 border border-slate-800">
+                {[
+                  { id: 'weekly', label: '週間', sub: '今週' },
+                  { id: 'monthly', label: '月間', sub: `${new Date().getMonth() + 1}月` },
+                  { id: 'fiscalYear', label: '年度', sub: `${currentFiscalYear}年度` },
+                  { id: 'total', label: '総合', sub: '全期間' }
+                ].map((tab) => {
+                  const active = rankingPeriod === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      onClick={() => setRankingPeriod(tab.id)}
+                      className={`py-2 px-1 rounded-xl text-xs font-extrabold transition flex flex-col items-center justify-center ${
+                        active
+                          ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 shadow-md'
+                          : 'text-slate-400'
+                      }`}
+                    >
+                      <span>{tab.label}</span>
+                      <span className={`text-[9px] font-bold ${active ? 'text-slate-900' : 'text-slate-500'}`}>{tab.sub}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* 学年フィルター＋合計/平均切替 */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="grid grid-cols-4 gap-1 flex-1 min-w-[200px]">
+                  {[
+                    { id: 'all', label: '全学年' },
+                    { id: '高1', label: '高1' },
+                    { id: '高2', label: '高2' },
+                    { id: '高3', label: '高3' }
+                  ].map((g) => (
+                    <button
+                      key={g.id}
+                      onClick={() => setRankingGradeFilter(g.id)}
+                      className={`py-1.5 rounded-xl text-xs font-extrabold border transition ${
+                        rankingGradeFilter === g.id
+                          ? 'bg-lime-400 text-slate-950 border-lime-400 shadow-sm'
+                          : 'bg-slate-900 border-slate-800 text-slate-300'
+                      }`}
+                    >
+                      {g.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-1 bg-slate-900 border border-slate-800 p-1 rounded-xl text-[10px] font-extrabold shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setClassRankingSortBy('total')}
+                    className={`px-2 py-1 rounded-lg transition ${
+                      classRankingSortBy === 'total' ? 'bg-amber-400 text-slate-950' : 'text-slate-400'
+                    }`}
+                  >
+                    合計pt
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setClassRankingSortBy('average')}
+                    className={`px-2 py-1 rounded-lg transition ${
+                      classRankingSortBy === 'average' ? 'bg-amber-400 text-slate-950' : 'text-slate-400'
+                    }`}
+                  >
+                    1人平均
+                  </button>
+                </div>
+              </div>
+
+              {/* 自クラス戦況カード */}
+              {myClassRankInfo && (
+                <div className="rounded-3xl bg-gradient-to-r from-amber-950/90 via-orange-950/80 to-slate-900 border border-amber-400/50 p-4 shadow-xl space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black">
+                      <Flame className="w-3 h-3" />
+                      <span>あなたのクラス</span>
+                    </span>
+                    <span className="text-[11px] font-bold text-amber-200">
+                      参加 {myClassRankInfo.memberCount}名
+                    </span>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <div>
+                      <span className="text-lg font-black text-white mr-2">{myClassRankInfo.label}</span>
+                      <span className="text-2xl font-black text-amber-300">{myClassRankInfo.rank}位</span>
+                      <span className="text-xs text-slate-300 ml-1">/ {classRankingList.length}クラス中</span>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-base font-black text-lime-400">
+                        {formatPoints(myClassRankInfo.score)} <span className="text-[10px]">pt</span>
+                      </p>
+                      <p className="text-[10px] text-slate-300 font-bold">
+                        {classRankingSortBy === 'average'
+                          ? `合計 ${formatPoints(myClassRankInfo.totalPoints)}pt`
+                          : `1人平均 ${formatPoints(myClassRankInfo.avgPoints)}pt`}
+                      </p>
+                    </div>
+                  </div>
+                  {myClassRankInfo.rank > 1 && classRankingList[myClassRankInfo.rank - 2] && (
+                    <p className="text-[11px] font-bold text-orange-200 pt-1 border-t border-amber-400/20">
+                      上の {classRankingList[myClassRankInfo.rank - 2].label} まであと{' '}
+                      <span className="text-lime-300 font-black">
+                        {formatPoints(
+                          Math.max(0, classRankingList[myClassRankInfo.rank - 2].score - myClassRankInfo.score)
+                        )}{' '}
+                        pt
+                      </span>
+                      ！
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {/* クラス対抗バー一覧 */}
+              <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden">
+                <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+                  <h3 className="text-sm font-extrabold text-white flex items-center gap-1.5">
+                    <Users className="w-4 h-4 text-amber-400" />
+                    <span>クラス対抗バトル</span>
+                  </h3>
+                  <span className="text-[10px] font-bold text-slate-400">
+                    {classRankingSortBy === 'average' ? '1人平均pt順' : 'クラス合計pt順'}
+                  </span>
+                </div>
+
+                {classRankingList.length === 0 ? (
+                  <div className="p-8 text-center text-xs text-slate-400">該当するクラスデータがありません</div>
+                ) : (
+                  <div className="divide-y divide-slate-800/70">
+                    {classRankingList.map((cls) => (
+                      <div
+                        key={cls.key}
+                        className={`px-4 py-3 space-y-1.5 ${
+                          cls.isMyClass ? 'bg-amber-950/35 border-l-4 border-l-amber-400' : ''
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <div
+                              className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-black shrink-0 ${
+                                cls.rank === 1
+                                  ? 'bg-amber-400 text-slate-950'
+                                  : cls.rank === 2
+                                  ? 'bg-slate-300 text-slate-950'
+                                  : cls.rank === 3
+                                  ? 'bg-amber-700 text-white'
+                                  : 'bg-slate-800 text-slate-400'
+                              }`}
+                            >
+                              {cls.rank}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-sm font-black text-white">{cls.label}</span>
+                                {cls.isMyClass && (
+                                  <span className="px-1.5 py-0.2 rounded bg-amber-400/25 border border-amber-400/50 text-amber-200 text-[9px] font-black">
+                                    自クラス
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[10px] text-slate-400 font-bold">
+                                {cls.memberCount}名 • 合計 {formatMinutes(cls.totalMinutes)}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <p className="text-sm font-black text-lime-400">
+                              {formatPoints(cls.score)} <span className="text-[10px]">pt</span>
+                            </p>
+                            <p className="text-[10px] text-slate-400 font-bold">
+                              {classRankingSortBy === 'average'
+                                ? `計 ${formatPoints(cls.totalPoints)}pt`
+                                : `平均 ${formatPoints(cls.avgPoints)}pt`}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="w-full h-2.5 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
+                          <div
+                            className={`h-full rounded-full transition-all duration-500 ${
+                              cls.rank === 1
+                                ? 'bg-gradient-to-r from-amber-400 to-yellow-300'
+                                : cls.isMyClass
+                                ? 'bg-gradient-to-r from-orange-500 to-lime-400'
+                                : 'bg-gradient-to-r from-blue-600 to-cyan-400'
+                            }`}
+                            style={{ width: `${cls.barPct}%` }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : rankingSubTab === 'timeline' ? (
             <div className="space-y-2.5">
               {/* みんなの勉強欄への公開ON/OFFトグル */}
               <div className="bg-slate-900 border border-slate-800 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2">
