@@ -1153,6 +1153,7 @@ const syncStudentRecordToFirestore = async (record) => {
     equippedSecretId: record.equippedSecretId,
     equippedStageNumber: record.equippedStageNumber,
     unlockedSecretIds: record.unlockedSecretIds,
+    evolutionBranch: record.evolutionBranch || '',
     showOnlineStatus: true,
     poopCleanedDate: record.poopCleanedDate || '',
     revivedDate: record.revivedDate || '',
@@ -3845,6 +3846,7 @@ function ButsuminStudyMain() {
               level: Math.max(Number(existing.level) || 1, Number(rem.level) || 1),
               stageNumber: Math.max(Number(existing.stageNumber) || 1, Number(rem.stageNumber) || 1),
               highestStage: Math.max(Number(existing.highestStage) || 1, Number(rem.highestStage) || 1),
+              evolutionBranch: rem.evolutionBranch || existing.evolutionBranch || '',
               coins: existing.coins,
               totalCoinsEarned: existing.totalCoinsEarned,
               feedCount: existing.feedCount,
@@ -6035,30 +6037,58 @@ function ButsuminStudyMain() {
       const hasManualBonusWindow = Boolean(bt.isActive && bt.startTimeMs && bt.endTimeMs && bt.endTimeMs > bt.startTimeMs);
       const manualMult = Math.max(1.1, Number(bt.multiplier) || 2);
 
-      const morningWin = isToday
-        ? getWeekdayMorningBonusState(sessionEndMs, appConfig.scheduledBonuses?.weekdayMorning)
-        : { isActive: false };
-      const weekendWin = isToday
-        ? getWeekendMorningBonusState(sessionEndMs, appConfig.scheduledBonuses?.weekendMorning)
-        : { isActive: false };
+      // sessionEndMs 時点ではなく、sessionStartMs 〜 sessionEndMs の区間と重なっているかで判定
+      const calcScheduledOverlap = (cfg, isWeekdayTarget, fallbackStart, fallbackEnd, fallbackMult, label) => {
+        if (!isToday || cfg?.enabled === false) return 0;
+        const d = new Date(sessionEndMs);
+        const dow = d.getDay();
+        const isHoliday = typeof JP_HOLIDAYS !== 'undefined' && Boolean(JP_HOLIDAYS[todayKey]);
+        const isWeekendOrHoliday = dow === 0 || dow === 6 || isHoliday;
+        if (isWeekdayTarget ? isWeekendOrHoliday : !isWeekendOrHoliday) return 0;
 
-      const hasMorningBonusWindow = morningWin.isActive && morningWin.startTimeMs && morningWin.endTimeMs;
-      const hasWeekendBonusWindow = weekendWin.isActive && weekendWin.startTimeMs && weekendWin.endTimeMs;
+        const sHm = parseClockHm(cfg?.startTime, fallbackStart.h, fallbackStart.m);
+        const eHm = parseClockHm(cfg?.endTime, fallbackEnd.h, fallbackEnd.m);
+        const start = new Date(d);
+        start.setHours(sHm.h, sHm.min, 0, 0);
+        const end = new Date(d);
+        end.setHours(eHm.h, eHm.min, 0, 0);
+        const startMs = start.getTime();
+        const endMs = end.getTime();
+        if (endMs <= startMs) return 0;
+        return Math.max(0, Math.min(sessionEndMs, endMs) - Math.max(sessionStartMs, startMs));
+      };
+
+      const weekdayCfg = { ...DEFAULT_SCHEDULED_BONUSES.weekdayMorning, ...(appConfig.scheduledBonuses?.weekdayMorning || {}) };
+      const weekendCfg = { ...DEFAULT_SCHEDULED_BONUSES.weekendMorning, ...(appConfig.scheduledBonuses?.weekendMorning || {}) };
 
       const manualOverlapMs = hasManualBonusWindow
         ? Math.max(0, Math.min(sessionEndMs, bt.endTimeMs) - Math.max(sessionStartMs, bt.startTimeMs))
         : 0;
-      const morningOverlapMs = hasMorningBonusWindow
-        ? Math.max(0, Math.min(sessionEndMs, morningWin.endTimeMs) - Math.max(sessionStartMs, morningWin.startTimeMs))
-        : 0;
-      const weekendOverlapMs = hasWeekendBonusWindow
-        ? Math.max(0, Math.min(sessionEndMs, weekendWin.endTimeMs) - Math.max(sessionStartMs, weekendWin.startTimeMs))
-        : 0;
+      const morningOverlapMs = calcScheduledOverlap(
+        weekdayCfg,
+        true,
+        { h: 7, m: 45 },
+        { h: 8, m: 15 },
+        1.5,
+        '朝学習ボーナス'
+      );
+      const weekendOverlapMs = calcScheduledOverlap(
+        weekendCfg,
+        false,
+        { h: 8, m: 0 },
+        { h: 9, m: 0 },
+        2,
+        '土日祝朝ボーナス'
+      );
 
       const windowCandidates = [
         manualOverlapMs > 0 ? { overlapMs: manualOverlapMs, mult: manualMult, label: 'ボーナスタイム' } : null,
-        morningOverlapMs > 0 ? { overlapMs: morningOverlapMs, mult: morningWin.multiplier, label: '朝学習ボーナス' } : null,
-        weekendOverlapMs > 0 ? { overlapMs: weekendOverlapMs, mult: weekendWin.multiplier, label: '土日朝ボーナス' } : null
+        morningOverlapMs > 0
+          ? { overlapMs: morningOverlapMs, mult: Math.max(1.1, Number(weekdayCfg.multiplier) || 1.5), label: '朝学習ボーナス' }
+          : null,
+        weekendOverlapMs > 0
+          ? { overlapMs: weekendOverlapMs, mult: Math.max(1.1, Number(weekendCfg.multiplier) || 2), label: '土日祝朝ボーナス' }
+          : null
       ].filter(Boolean);
       windowCandidates.sort((a, b) => b.mult - a.mult);
 
@@ -6983,13 +7013,15 @@ function ButsuminStudyMain() {
             ? allSecretCharacters.find((sc) => sc.id === s.equippedSecretId) || null
             : null;
         const stMaxStage = Math.max(1, s.highestStage || stProg.currentStage.stageNumber);
-        const stDisplayStage =
+        const stRawDisplayStage =
           !stEquippedSecret &&
           s.equippedStageNumber &&
           s.equippedStageNumber >= 1 &&
           s.equippedStageNumber <= stMaxStage
             ? stageMap.get(s.equippedStageNumber) || stProg.currentStage
             : stProg.currentStage;
+        const stBranchId = s.evolutionBranch || evaluateEvolutionBranch(s);
+        const stDisplayStage = applyBranchToStage(stRawDisplayStage, stBranchId);
         return {
           ...s,
           displayPoints,
