@@ -3825,6 +3825,54 @@ function ButsuminStudyMain() {
 
             // leaderboard側に含まれない個人詳細データ（コイン・連続日数・目標・履歴・お世話状態等）は
             // 既存のローカル / studentsコレクション側の値を常に優先して保護する
+            const exWeekKey = String(existing.lastWeekKey || '');
+            const remWeekKey = String(rem.lastWeekKey || '');
+            const mergedWeekKey = exWeekKey >= remWeekKey ? exWeekKey : remWeekKey;
+            const mergedWeeklyPoints =
+              exWeekKey > remWeekKey
+                ? Number(existing.weeklyPoints) || 0
+                : remWeekKey > exWeekKey
+                ? Number(rem.weeklyPoints) || 0
+                : Math.max(Number(existing.weeklyPoints) || 0, Number(rem.weeklyPoints) || 0);
+            const mergedWeeklyMinutes =
+              exWeekKey > remWeekKey
+                ? Number(existing.weeklyMinutes) || 0
+                : remWeekKey > exWeekKey
+                ? Number(rem.weeklyMinutes) || 0
+                : Math.max(Number(existing.weeklyMinutes) || 0, Number(rem.weeklyMinutes) || 0);
+
+            const exMonthKey = String(existing.lastMonthKey || '');
+            const remMonthKey = String(rem.lastMonthKey || '');
+            const mergedMonthKey = exMonthKey >= remMonthKey ? exMonthKey : remMonthKey;
+            const mergedMonthlyPoints =
+              exMonthKey > remMonthKey
+                ? Number(existing.monthlyPoints) || 0
+                : remMonthKey > exMonthKey
+                ? Number(rem.monthlyPoints) || 0
+                : Math.max(Number(existing.monthlyPoints) || 0, Number(rem.monthlyPoints) || 0);
+            const mergedMonthlyMinutes =
+              exMonthKey > remMonthKey
+                ? Number(existing.monthlyMinutes) || 0
+                : remMonthKey > exMonthKey
+                ? Number(rem.monthlyMinutes) || 0
+                : Math.max(Number(existing.monthlyMinutes) || 0, Number(rem.monthlyMinutes) || 0);
+
+            const exFiscalKey = String(existing.lastFiscalYearKey || '');
+            const remFiscalKey = String(rem.lastFiscalYearKey || '');
+            const mergedFiscalKey = exFiscalKey >= remFiscalKey ? exFiscalKey : remFiscalKey;
+            const mergedFiscalPoints =
+              exFiscalKey > remFiscalKey
+                ? Number(existing.fiscalYearPoints) || 0
+                : remFiscalKey > exFiscalKey
+                ? Number(rem.fiscalYearPoints) || 0
+                : Math.max(Number(existing.fiscalYearPoints) || 0, Number(rem.fiscalYearPoints) || 0);
+            const mergedFiscalMinutes =
+              exFiscalKey > remFiscalKey
+                ? Number(existing.fiscalYearMinutes) || 0
+                : remFiscalKey > exFiscalKey
+                ? Number(rem.fiscalYearMinutes) || 0
+                : Math.max(Number(existing.fiscalYearMinutes) || 0, Number(rem.fiscalYearMinutes) || 0);
+
             const safeMerged = {
               ...rem,
               ...existing,
@@ -3836,13 +3884,16 @@ function ButsuminStudyMain() {
               nickname: (rem.updatedAt || 0) >= (existing.updatedAt || 0) ? (rem.nickname || existing.nickname) : (existing.nickname || rem.nickname),
               transferCode: rem.transferCode || existing.transferCode || '',
               totalPoints: Math.max(Number(existing.totalPoints) || 0, Number(rem.totalPoints) || 0),
-              weeklyPoints: Math.max(Number(existing.weeklyPoints) || 0, Number(rem.weeklyPoints) || 0),
-              monthlyPoints: Math.max(Number(existing.monthlyPoints) || 0, Number(rem.monthlyPoints) || 0),
-              fiscalYearPoints: Math.max(Number(existing.fiscalYearPoints) || 0, Number(rem.fiscalYearPoints) || 0),
+              lastWeekKey: mergedWeekKey,
+              weeklyPoints: mergedWeeklyPoints,
+              lastMonthKey: mergedMonthKey,
+              monthlyPoints: mergedMonthlyPoints,
+              lastFiscalYearKey: mergedFiscalKey,
+              fiscalYearPoints: mergedFiscalPoints,
               totalMinutes: Math.max(Number(existing.totalMinutes) || 0, Number(rem.totalMinutes) || 0),
-              weeklyMinutes: Math.max(Number(existing.weeklyMinutes) || 0, Number(rem.weeklyMinutes) || 0),
-              monthlyMinutes: Math.max(Number(existing.monthlyMinutes) || 0, Number(rem.monthlyMinutes) || 0),
-              fiscalYearMinutes: Math.max(Number(existing.fiscalYearMinutes) || 0, Number(rem.fiscalYearMinutes) || 0),
+              weeklyMinutes: mergedWeeklyMinutes,
+              monthlyMinutes: mergedMonthlyMinutes,
+              fiscalYearMinutes: mergedFiscalMinutes,
               level: Math.max(Number(existing.level) || 1, Number(rem.level) || 1),
               stageNumber: Math.max(Number(existing.stageNumber) || 1, Number(rem.stageNumber) || 1),
               highestStage: Math.max(Number(existing.highestStage) || 1, Number(rem.highestStage) || 1),
@@ -4196,7 +4247,7 @@ function ButsuminStudyMain() {
           }
         });
         items.sort((a, b) => (Number(b.timestamp) || 0) - (Number(a.timestamp) || 0));
-        setStudyFeedItems(items.slice(0, 60));
+        setStudyFeedItems(items.slice(0, 50));
       },
       (err) => {
         console.warn('Firestore studyFeed listener error:', err);
@@ -7364,7 +7415,7 @@ function ButsuminStudyMain() {
               ぶつみんたまごっち <span className="text-lime-400">〜たまみん〜</span>
             </h1>
             <p className="text-xs text-slate-400 leading-relaxed">
-              自習時間で成長ptを貯め、Lv.1〜Lv.100のレベルアップ＆全30形態への進化を目指そう！
+              自習時間で成長ptを貯め、Lv.1〜Lv.100のレベルアップ＆全30形態（分岐あり。）への進化を目指そう！
             </p>
           </div>
 
@@ -9527,13 +9578,15 @@ function ButsuminStudyMain() {
               </div>
 
               {(() => {
-                const visibleFeedItems = studyFeedItems.filter((item) => {
-                  if (meRecord && item.studentId === meRecord.id) {
-                    return meRecord.shareToStudyFeed !== false;
-                  }
-                  const owner = allStudents.find((s) => s.id === item.studentId);
-                  return !owner || owner.shareToStudyFeed !== false;
-                });
+                const visibleFeedItems = studyFeedItems
+                  .filter((item) => {
+                    if (meRecord && item.studentId === meRecord.id) {
+                      return meRecord.shareToStudyFeed !== false;
+                    }
+                    const owner = allStudents.find((s) => s.id === item.studentId);
+                    return !owner || owner.shareToStudyFeed !== false;
+                  })
+                  .slice(0, 50);
 
                 if (visibleFeedItems.length === 0) {
                   return (
@@ -9985,37 +10038,6 @@ function ButsuminStudyMain() {
                     );
                   })
                 )}
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => handleAdminResetPeriod('weekly')}
-                  className="py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-bold text-amber-300"
-                >
-                  週間ptリセット
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleAdminResetPeriod('monthly')}
-                  className="py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-bold text-amber-300"
-                >
-                  月間ptリセット
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleAdminResetPeriod('fiscalYear')}
-                  className="py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-bold text-rose-300"
-                >
-                  年度ptリセット
-                </button>
-                <button
-                  type="button"
-                  onClick={handleAdminResetAll}
-                  className="py-2 rounded-xl bg-rose-950/70 hover:bg-rose-900 border border-rose-500/50 text-[10px] font-black text-rose-200"
-                >
-                  全生徒初期化
-                </button>
               </div>
             </div>
           )}
